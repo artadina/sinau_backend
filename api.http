@@ -189,3 +189,44 @@ Authorization: Bearer {{token}}
     {"question_id": 2, "selected_keys": ["A"]}
   ]
 }
+
+### Learner forum: list topics after pre-test completion
+GET {{baseUrl}}/modules/{{moduleId}}/forum?page=1&per_page=15
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### Learner forum: create a topic with optional unit context
+POST {{baseUrl}}/modules/{{moduleId}}/forum/topics
+Accept: application/json
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "content": "Bagaimana cara menerapkan materi ini?",
+  "unit_id": {{unitId}}
+}
+
+### Learner forum: view a topic and paginated replies
+GET {{baseUrl}}/forum/posts/1?page=1&per_page=15
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### Learner forum: reply directly to a topic
+POST {{baseUrl}}/forum/posts/1/replies
+Accept: application/json
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "content": "Saya mencoba langkah ini dan berhasil."
+}
+
+### Learner forum: report a topic or reply
+POST {{baseUrl}}/forum/posts/1/report
+Accept: application/json
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+  "reason": "Mohon ditinjau karena kurang sesuai dengan topik."
+}

@@ -237,6 +237,14 @@ erDiagram
 - **Validasi dan pembatasan target (AB-16, FR-S01):** semua operasi akun memakai Form Request; nama wajib maksimal 100 karakter, email wajib dan valid serta unik, dan role hanya `learner` atau `admin`. Route binding `/superadmin/admins/{user}` hanya menerima akun ber-role Admin dan `/superadmin/learners/{user}` hanya menerima Learner; target role lain menghasilkan 404.
 - **Metode dan konfirmasi:** perubahan data memakai PUT, perubahan role memakai PUT pada endpoint khusus, penghapusan memakai DELETE dan CSRF; tidak ada aksi tulis melalui GET. UI meminta konfirmasi sebelum menghapus Learner.
 
+## Forum Learner
+
+- **Balasan satu tingkat (FR-L33, AC-33):** semua balasan, termasuk balasan Admin, langsung memakai topik sebagai `parent_id`; balasan atas balasan tidak diizinkan.
+- **Pelaporan milik sendiri (FR-L35):** Learner tidak boleh melaporkan posting miliknya sendiri. Penolakan memakai pesan berbahasa Indonesia yang ramah.
+- **Isi posting (FR-L32, FR-L33):** topik dan balasan berupa teks biasa maksimal 1000 karakter; konten tidak diperlakukan atau dirender sebagai HTML.
+- **Throttle anti-spam:** tiap endpoint pembuatan topik, balasan, dan laporan dibatasi 5 permintaan per menit per pengguna.
+- **Skema:** laporan tetap memakai unique `(post_id, reported_by)` yang tersedia. Implementasi forum Learner tidak memerlukan migration baru.
+
 <<<<<<< Updated upstream
 ## 10. Content Governance
 

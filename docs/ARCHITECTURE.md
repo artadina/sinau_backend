@@ -69,10 +69,10 @@ Tabel `test_attempt_answers`, `learner_unit_progress`, `unit_quiz_attempts`, dan
 | Modul dan Content Governance | Daftar Admin menampilkan modul; detail dan perubahan hanya tersedia untuk Admin pemilik. Admin membuat modul miliknya, mengelola draft/revisi, mengajukan review dan perpanjangan; Quality Gate PS-01–PS-20 dijalankan di server. Superadmin membaca detail/pratinjau, menyetujui, meminta revisi, takedown, dan memutuskan perpanjangan. Workflow tercatat, notifikasi dikirim, dan scheduler mengelola periode, arsip, pengingat H-14/H-3. Penghapusan ditolak bila ada riwayat tes atau kuis unit. |
 | Unit dan kuis | CRUD unit, urutan naik/turun, pratinjau, bank soal kuis unit, dan penjagaan riwayat kuis tersedia. Editor materi, impor DOCX/PDF, serta gambar privat tersedia. |
 | Bank soal tes | Bank soal Pre/Post mendukung format pilihan ganda, checkbox, dan benar/salah; pengaturan jumlah soal, input beberapa soal, pratinjau/impor CSV, validasi batch, dan penyimpanan transaksional tersedia. Kuis unit Admin juga mendukung ketiga format tersebut. |
-| Forum dan laporan | Admin dapat membaca topik/balasan, membalas, menghapus posting, menyelesaikan laporan, dan menghapus topik beserta balasan sambil menutup laporan terkait dalam satu transaksi. |
+| Forum dan laporan | Admin dapat membaca topik/balasan, membalas langsung ke topik, menghapus posting, menyelesaikan laporan, dan menghapus topik beserta balasan sambil menutup laporan terkait dalam satu transaksi. API Learner menyediakan daftar/detail topik, pembuatan topik/balasan, dan pelaporan setelah pre-test modul selesai; balasan satu tingkat, teks 1000 karakter, dan laporan masuk berstatus pending. |
 | Learner dan rekap | Daftar Learner hanya-baca, rekap hasil, filter, dan ekspor CSV tersedia. Superadmin tidak memperoleh akses ke data skor. |
 | Superadmin | Daftar, pencarian, detail, tambah Admin, ubah dan hapus akun Admin/Learner, ubah role lewat endpoint khusus, anonimisasi Learner, serta Content Governance tersedia. Login mengarah ke `/superadmin/admins`; akses dibatasi middleware dan route binding per role. Tidak ada route untuk menulis konten, forum, rekap, test attempts, atau skor. |
-| Learner/mobile | Aplikasi Android, alur belajar, pengambilan tes/kuis, forum Learner, progres, dan lencana belum diimplementasikan. API saat ini hanya `GET /api/user` (Sanctum) dan endpoint gambar materi yang dibatasi role Learner. |
+| Learner/mobile | Aplikasi Android dan antarmuka mobile belum diimplementasikan. API Learner menyediakan akun, materi, evaluasi, dan forum dengan consent serta autentikasi role; forum memerlukan pre-test selesai. Progres dan lencana masih belum tersedia. |
 | Status aktif unit | Kolom `units.is_active` tersedia dan rekap menghitung unit aktif. Belum ada aksi UI/route Admin untuk menonaktifkan unit; daftar unit Admin tetap menampilkan semuanya. Alur Learner yang seharusnya menyembunyikan unit nonaktif belum tersedia. |
 
 Kebutuhan PRD tetap menjadi target walaupun implementasinya belum ada. Secara khusus, sidebar saat ini memiliki lima item: Dashboard, Kelola Modul, Forum & Laporan, Daftar Learner, dan Rekap Hasil. Unit/kuis dan bank soal dicapai dari modul, bukan melalui dua item sidebar tersendiri seperti sitemap PRD 8.2. Perbedaan ini adalah gap implementasi, bukan perubahan kebutuhan.
@@ -84,7 +84,7 @@ Kebutuhan PRD tetap menjadi target walaupun implementasinya belum ada. Secara kh
 3. Grup `/admin` memakai `auth`, `role:admin`, dan `temporary.password`. `EnsureModuleOwner` membatasi modul ke Admin pembuat; `EnsureEditableModule` menolak mutasi konten bila status tidak dapat diedit. Learner dan Superadmin ditolak pada route Admin.
 4. `RequireAdminPasswordChange` (alias `temporary.password`) mengarahkan Admin dengan `is_temp_password = true` ke form penggantian password. Route form itu sendiri hanya untuk Admin yang sudah login. Perubahan role mandiri bukan fitur yang tersedia.
 5. Grup `/superadmin` memakai `auth` dan `role:superadmin`; akun Admin/Learner dibatasi dengan route binding berdasarkan role. Superadmin memiliki daftar/detail modul dan pratinjau baca-saja serta endpoint keputusan governance, tetapi tidak memiliki route tulis isi modul, forum, rekap, test attempts, atau skor.
-6. API menggunakan `auth:sanctum`. Endpoint gambar materi Learner menambahkan `role:learner`; endpoint Admin untuk gambar memakai grup role Admin. Skor tidak tersedia pada API Learner saat ini.
+6. API menggunakan `auth:sanctum`. Endpoint gambar materi dan forum Learner menambahkan `role:learner` serta consent; forum juga memeriksa pre-test modul selesai. Endpoint Admin untuk gambar memakai grup role Admin. Skor tidak tersedia pada API Learner saat ini.
 
 ## 4. Pemetaan Route Web Saat Ini
 
@@ -140,6 +140,8 @@ Semua URI berikut memakai prefix `/admin` dan middleware `auth`, `role:admin`, s
 | PUT | `/superadmin/learners/{user}/role` | Ubah role Learner menjadi `learner` atau `admin` |
 | GET | `/api/user` | Mengembalikan pengguna yang terautentikasi dengan Sanctum |
 | GET | `/api/units/{unit}/material/images/{image}` | Learner terautentikasi saja; gambar hanya tersedia jika modul published dalam periode aktif |
+| GET | `/api/modules/{module}/forum`, `/api/forum/posts/{post}` | Daftar topik dan detail topik/balasan untuk Learner yang telah menyelesaikan pre-test modul |
+| POST | `/api/modules/{module}/forum/topics`, `/api/forum/posts/{post}/replies`, `/api/forum/posts/{post}/report` | Membuat topik/balasan dan melaporkan posting; tanpa endpoint ubah/hapus Learner |
 
 Tidak ada route lain untuk alur belajar mobile atau API CRUD Superadmin saat ini.
 
@@ -153,7 +155,7 @@ Tidak ada route lain untuk alur belajar mobile atau API CRUD Superadmin saat ini
 
 ## 6. Garis Besar API Learner
 
-API menggunakan token Sanctum, tetapi belum menyediakan fitur belajar. Saat ini hanya autentikasi pengguna (`GET /api/user`) dan pengambilan gambar materi untuk Learner pada modul terbit yang tersedia. Endpoint registrasi, profil, modul, unit, kuis, tes, jawaban, progres, lencana, forum, dan pelaporan masih belum ada. Ketika endpoint tersebut dibangun, akses data harus dibatasi pada akun pemilik dan role yang sesuai; role pengguna tidak boleh ditetapkan dari input umum klien.
+API menggunakan token Sanctum dan role Learner. Endpoint akun, materi, evaluasi, dan forum tersedia; forum memerlukan consent dan pre-test selesai, sedangkan setiap penulisan divalidasi di server. Endpoint riwayat/progres dan lencana belum tersedia. Akses data dibatasi pada akun pemilik dan role yang sesuai; role pengguna tidak boleh ditetapkan dari input umum klien.
 
 ## 7. Gap terhadap PRD
 

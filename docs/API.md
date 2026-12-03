@@ -1002,19 +1002,63 @@ Skor kuis memakai rumus yang sama dengan tes; kuis unit tidak mengubah `test_att
 
 ## Bagian D — Riwayat dan Forum
 
-Semua endpoint di bagian ini butuh token Learner dan consent. Tanpa consent, respons `403` dengan `code: "consent_required"`. Riwayat dan forum selalu dibatasi ke akun Learner yang sesuai.
+Semua endpoint di bagian ini memerlukan token Sanctum dengan role `learner` dan consent. Tanpa consent, respons `403` dengan `code: "consent_required"`. Data forum dibatasi pada modul yang dapat diakses Learner; tidak mengirim email atau data pribadi penulis. Forum modul baru terbuka setelah attempt `pre` milik Learner pada modul tersebut memiliki `completed_at`. Attempt yang baru dimulai atau belum selesai tidak membuka forum. Modul draft/tidak tersedia menghasilkan `404`; forum yang masih terkunci menghasilkan `403` dengan `code: "forum_locked"` dan petunjuk `Kerjakan pre-test dulu`.
+
+### Riwayat
 
 | Method | URL | Tujuan | FR/AC |
 |---|---|---|---|
 | `GET` | `/api/history/modules/{module}` | Riwayat skor pre/post milik Learner beserta tanggal | FR-L24; AC-30 |
 | `GET` | `/api/history/progress` | Ringkasan progres seluruh modul dan lencana personal | FR-L26, FR-L27; AC-17, AC-30 |
 | `GET` | `/api/history/modules/{module}/comparison` | Perbandingan skor pre dan post | FR-L25; AC-28 |
-| `GET` | `/api/modules/{module}/forum/posts` | Daftar forum setelah pre-test selesai | FR-L31, FR-L34; AC-32 |
-| `POST` | `/api/modules/{module}/forum/posts` | Membuat topik, opsional dikaitkan ke unit | FR-L32; AC-33 |
-| `POST` | `/api/forum/posts/{post}/replies` | Membalas topik atau balasan | FR-L33; AC-33 |
-| `POST` | `/api/forum/posts/{post}/reports` | Melaporkan topik atau balasan | FR-L35; AC-34 |
 
-Learner tidak mempunyai endpoint DELETE untuk konten forum. Permintaan hapus ditolak `403` atau `404`, dan tidak pernah mengizinkan penghapusan milik sendiri. Pelaporan yang sama dua kali ditolak `422` atau dianggap sudah tercatat dengan pesan ramah. Konten tetap tampil sampai Admin bertindak.
+### Forum Learner
+
+Endpoint forum memakai API Resource. Daftar dan balasan menggunakan pagination query `page` (default 1) dan `per_page` (default 15, maksimum 50); respons pagination memakai `data`, `links`, dan `meta`. Waktu dikirim dalam format ISO-8601.
+
+| Method | URL | Tujuan | FR/AC |
+|---|---|---|---|
+| `GET` | `/api/modules/{module}/forum` | Daftar topik modul, terbaru lebih dahulu | FR-L31, FR-L34; AC-32 |
+| `GET` | `/api/forum/posts/{post}` | Satu topik beserta balasan berdasarkan waktu naik | FR-L34; AC-33 |
+| `POST` | `/api/modules/{module}/forum/topics` | Membuat topik, opsional terkait unit dalam modul yang sama | FR-L32; AC-33 |
+| `POST` | `/api/forum/posts/{post}/replies` | Membalas topik (bukan balasan) | FR-L33; AC-33 |
+| `POST` | `/api/forum/posts/{post}/report` | Melaporkan topik atau balasan | FR-L35; AC-34 |
+
+Daftar topik memuat `id`, `module_id`, `author`, `content_preview` (maksimum 160 karakter), `unit` atau `null`, `reply_count`, dan `created_at`. Detail topik memuat `id`, `content`, `author`, `unit`, `created_at`, serta `replies` yang dipaginasi dan diurutkan waktu naik. Setiap posting memiliki `author.name` dan `author.is_teacher`; nilai `true` menandai Admin sebagai Pengajar. Akun yang telah dihapus ditampilkan sebagai `Pengguna dihapus` atau nama yang sudah dianonimkan, tidak pernah memakai identitas lama.
+
+Contoh bentuk item daftar:
+
+```json
+{
+  "id": 41,
+  "module_id": 7,
+  "author": {"name": "Rani", "is_teacher": false},
+  "content_preview": "Bagaimana cara mencatat pemasukan harian?",
+  "unit": {"id": 12, "title": "Catatan Usaha"},
+  "reply_count": 2,
+  "created_at": "2026-12-03T09:00:00Z"
+}
+```
+
+Body penulisan:
+
+```json
+{"content": "Teks topik atau balasan (wajib, 1–1000 karakter)"}
+{"content": "Teks topik", "unit_id": 12}
+{"reason": "Alasan laporan (wajib, teks tidak kosong)"}
+```
+
+`content` dipangkas di awal/akhir, wajib berisi selain spasi, dibatasi 1000 karakter, dan diperlakukan sebagai teks biasa (bukan HTML). `unit_id` opsional hanya untuk topik dan harus merujuk unit di modul pada URL. Balasan selalu langsung menempel pada topik (`parent_id` topik); target balasan yang merupakan balasan lain ditolak. Penulis tidak boleh melaporkan posting miliknya sendiri. Satu Learner hanya dapat melaporkan setiap posting sekali; laporan duplikat ditolak `422` dengan pesan ramah bahwa laporan sudah tercatat.
+
+Pembuatan topik, balasan, dan laporan masing-masing dibatasi 5 permintaan per menit per pengguna. Laporan baru disimpan dengan status `pending`; laporan tidak menyembunyikan atau mengubah konten. Laporan tersedia pada daftar Forum & Laporan Admin yang sudah ada. Learner tidak memiliki endpoint untuk mengubah atau menghapus konten: tidak ada route `PUT`, `PATCH`, atau `DELETE` forum; permintaan metode tersebut ditolak `404` atau `405`.
+
+| Kondisi | HTTP | Respons penting |
+|---|---:|---|
+| Pre-test modul belum selesai | `403` | `code: "forum_locked"`, pesan `Kerjakan pre-test dulu` |
+| Consent belum diberikan | `403` | `code: "consent_required"` |
+| Modul draft/tidak tersedia, atau posting target bukan topik untuk detail/balasan | `404` | Pesan data tidak ditemukan atau belum dapat diakses |
+| Isi tidak valid, unit bukan milik modul, laporan sendiri/duplikat | `422` | Pesan validasi berbahasa Indonesia |
+| Melebihi throttle tulis | `429` | Pesan ramah untuk mencoba lagi |
 
 ---
 
@@ -1053,8 +1097,8 @@ Contoh `422` state bisnis:
 
 1. Format token adalah Bearer token Laravel Sanctum.
 2. Nama field respons utama memakai struktur `data` dan pesan sukses terpisah pada akun.
-3. Nama dan bentuk URL endpoint Bagian B–D di atas masih kontrak ringkas dan akan disempurnakan saat fase implementasi masing-masing.
-4. Batas konten forum maksimum 1000 karakter pada PRD masih ditandai usulan sehingga belum dipastikan sebagai aturan final.
+3. Rincian URL dan payload Bagian B–C masih mengikuti kontrak fase terkait; endpoint forum Bagian D sudah diperinci pada kontrak forum Learner di atas.
+4. Batas konten forum maksimum 1000 karakter, teks biasa, larangan melaporkan posting sendiri, balasan satu tingkat, dan throttle 5 permintaan per menit per endpoint per pengguna telah diputuskan pada bagian "Forum Learner" di `DECISIONS.md`.
 5. Tautan reset password mengarah ke halaman web reset yang sudah ada untuk akun panel; halaman tersebut tetap menampilkan pesan yang diarahkan kembali ke aplikasi Sinau.
 6. Hapus akun bersifat soft delete, dengan anonimisasi identitas dan isi forum dalam satu transaksi; data riwayat belajar dipertahankan tanpa identitas personal menurut keputusan 6.
 

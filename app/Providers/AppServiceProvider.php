@@ -51,10 +51,15 @@ class AppServiceProvider extends ServiceProvider
             'api-login' => [5, 'Terlalu banyak percobaan login. Silakan coba lagi beberapa saat.'],
             'api-register' => [5, 'Terlalu banyak percobaan. Silakan coba lagi beberapa saat.'],
             'api-forgot-password' => [3, 'Terlalu banyak permintaan reset password. Silakan coba lagi beberapa saat.'],
+            'api-forum-topics' => [5, 'Terlalu banyak membuat topik. Silakan coba lagi beberapa saat.'],
+            'api-forum-replies' => [5, 'Terlalu banyak mengirim balasan. Silakan coba lagi beberapa saat.'],
+            'api-forum-reports' => [5, 'Terlalu banyak mengirim laporan. Silakan coba lagi beberapa saat.'],
         ] as $name => [$perMinute, $message]) {
-            RateLimiter::for($name, static function (Request $request) use ($perMinute, $message): Limit {
+            RateLimiter::for($name, static function (Request $request) use ($name, $perMinute, $message): Limit {
                 return Limit::perMinute($perMinute)
-                    ->by($request->ip())
+                    ->by(str_starts_with($name, 'api-forum-')
+                        ? 'user:'.$request->user()->id
+                        : $request->ip())
                     ->response(static fn (Request $request, array $headers): JsonResponse => response()->json(
                         ['message' => $message],
                         429,

@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Models\ForumPost;
 use App\Models\ForumReport;
 use App\Models\Module;
+use App\Models\TestAttempt;
 use App\Models\User;
 use Database\Seeders\DemoForumSeeder;
 use Illuminate\Database\Events\QueryExecuted;
@@ -18,8 +19,8 @@ class AdminForumModerationTest extends TestCase
 {
     use RefreshDatabase;
 
-    // FR-A13, AC-33: Admin can read module topics and reply to both topics and replies as Pengajar.
-    public function test_admin_can_browse_topics_and_reply_to_a_reply_as_pengajar(): void
+    // FR-A13, FR-L33, AC-33: Admin replies remain attached directly to the topic.
+    public function test_admin_can_browse_topics_and_reply_from_a_reply_as_pengajar(): void
     {
         $admin = $this->admin();
         $learner = $this->learner();
@@ -35,6 +36,10 @@ class AdminForumModerationTest extends TestCase
 
         $this->post(route('admin.forum.replies.store', $reply), ['content' => 'Balasan dari Pengajar.'])
             ->assertRedirect(route('admin.forum.show', $topic));
+        $this->assertDatabaseHas('forum_posts', [
+            'content' => 'Balasan dari Pengajar.',
+            'parent_id' => $topic->id,
+        ]);
 
         $this->get(route('admin.forum.show', $topic))
             ->assertOk()
@@ -274,7 +279,7 @@ class AdminForumModerationTest extends TestCase
         $this->assertSame($reportCount, ForumReport::query()->count());
         $this->assertSame(2, ForumReport::query()->where('status', 'pending')->count());
         $this->assertSame(2, Module::query()->count());
-        $this->assertSame(1, ForumPost::query()->whereHas('author', fn ($query) => $query->where('role', Role::Admin->value))->count());
+        $this->assertSame(2, ForumPost::query()->whereHas('author', fn ($query) => $query->where('role', Role::Admin->value))->count());
         $this->assertSame(4, ForumPost::query()->whereNull('parent_id')->count());
         $this->assertSame(1, ForumReport::query()
             ->with('post.replies')
@@ -282,6 +287,18 @@ class AdminForumModerationTest extends TestCase
             ->filter(fn (ForumReport $report): bool => $report->post?->parent_id === null && $report->post->replies->isNotEmpty())
             ->count());
         $this->assertSame(1, ForumReport::query()->whereHas('post', fn ($query) => $query->whereNotNull('parent_id'))->count());
+        $completedLearner = User::query()->where('email', 'learner1@sinau.test')->firstOrFail();
+        $incompleteLearner = User::query()->where('email', 'learner2@sinau.test')->firstOrFail();
+        $this->assertSame(2, TestAttempt::query()
+            ->where('user_id', $completedLearner->id)
+            ->where('type', 'pre')
+            ->whereNotNull('completed_at')
+            ->count());
+        $this->assertSame(2, TestAttempt::query()
+            ->where('user_id', $incompleteLearner->id)
+            ->where('type', 'pre')
+            ->whereNull('completed_at')
+            ->count());
     }
 
     private function admin(): User

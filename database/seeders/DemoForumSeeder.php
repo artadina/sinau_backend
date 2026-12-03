@@ -6,6 +6,7 @@ use App\Enums\Role;
 use App\Models\ForumPost;
 use App\Models\ForumReport;
 use App\Models\Module;
+use App\Models\TestAttempt;
 use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Database\Seeder;
@@ -13,7 +14,7 @@ use RuntimeException;
 
 class DemoForumSeeder extends Seeder
 {
-    // FR-A13, FR-A15, AC-33, AC-34: repeatable non-production forum and moderation examples.
+    // FR-L31–FR-L35, FR-A13, FR-A15: repeatable non-production forum examples.
     public function run(): void
     {
         if (app()->environment('production')) {
@@ -55,8 +56,15 @@ class DemoForumSeeder extends Seeder
                     'description' => 'Modul contoh untuk diskusi pembelajaran.',
                     'status' => 'published',
                     'created_by' => $admin->id,
+                    'active_from' => today()->subDays(30),
+                    'active_until' => today()->addDays(30),
                 ],
             );
+            $module->forceFill([
+                'status' => 'published',
+                'active_from' => today()->subDays(30),
+                'active_until' => today()->addDays(30),
+            ])->save();
             $unit = Unit::query()->firstOrCreate(
                 ['module_id' => $module->id, 'sequence_order' => 1],
                 [
@@ -137,10 +145,36 @@ class DemoForumSeeder extends Seeder
         $createPost(
             $modules[1]['module'],
             null,
+            $admin,
+            $marketingTopic,
+            'Mulailah dari kebutuhan pelanggan yang paling sering ditemui.',
+        );
+        $createPost(
+            $modules[1]['module'],
+            null,
             $learners[1],
             null,
             'Bagaimana mengevaluasi apakah pesan pemasaran mudah dipahami?',
         );
+
+        foreach ($modules as $moduleData) {
+            TestAttempt::query()->updateOrCreate(
+                [
+                    'user_id' => $learners[0]->id,
+                    'module_id' => $moduleData['module']->id,
+                    'type' => 'pre',
+                ],
+                ['score' => 50, 'completed_at' => now()],
+            );
+            TestAttempt::query()->updateOrCreate(
+                [
+                    'user_id' => $learners[1]->id,
+                    'module_id' => $moduleData['module']->id,
+                    'type' => 'pre',
+                ],
+                ['score' => 0, 'completed_at' => null],
+            );
+        }
 
         ForumReport::query()->firstOrCreate(
             ['post_id' => $firstReply->id, 'reported_by' => $learners[0]->id],

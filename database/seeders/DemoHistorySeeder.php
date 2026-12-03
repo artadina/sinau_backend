@@ -144,10 +144,14 @@ class DemoHistorySeeder extends Seeder
                 ['completed_at' => $completedAt],
             );
 
+            $questionCount = (int) ($type === 'pre'
+                ? $module->pre_question_count
+                : $module->post_question_count);
             $questions = TestQuestion::query()
                 ->where('module_id', $module->id)
                 ->where('type', $type)
                 ->orderBy('id')
+                ->limit($questionCount)
                 ->get();
             $correctCount = (int) round(($score / 100) * $questions->count());
 
