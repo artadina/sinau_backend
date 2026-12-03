@@ -79,14 +79,14 @@ class ForumController extends Controller
         ]);
     }
 
-    // FR-A13, AC-33: all Admin replies are identified as Pengajar by their user role.
+    // FR-A13, FR-L33, AC-33: keep Admin replies attached directly to the topic.
     public function reply(StoreForumReplyRequest $request, ForumPost $post): RedirectResponse
     {
         $reply = ForumPost::query()->create([
             'module_id' => $post->module_id,
             'unit_id' => $post->unit_id,
             'user_id' => $request->user()->id,
-            'parent_id' => $post->id,
+            'parent_id' => $this->rootTopic($post),
             'content' => $request->validated('content'),
         ]);
 

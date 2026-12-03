@@ -3,6 +3,7 @@
 use App\Enums\Role;
 use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\LearnerEvaluationController;
+use App\Http\Controllers\Api\LearnerForumController;
 use App\Http\Controllers\Api\LearnerMaterialController;
 use App\Http\Controllers\Web\Admin\UnitMaterialImageController;
 use Illuminate\Support\Facades\Route;
@@ -55,6 +56,23 @@ Route::middleware(['auth:sanctum', 'role:'.Role::Learner->value, 'learner.consen
         ->name('api.units.quiz');
     Route::post('/units/{unit}/quiz/submit', [LearnerEvaluationController::class, 'submitUnitQuiz'])
         ->name('api.units.quiz.submit');
+
+    // FR-L31–FR-L35: forum routes require consent and a completed module pre-test.
+    Route::middleware('learner.forum.open')->group(function (): void {
+        Route::get('/modules/{module}/forum', [LearnerForumController::class, 'index'])
+            ->name('api.forum.topics.index');
+        Route::post('/modules/{module}/forum/topics', [LearnerForumController::class, 'storeTopic'])
+            ->middleware('throttle:api-forum-topics')
+            ->name('api.forum.topics.store');
+        Route::get('/forum/posts/{post}', [LearnerForumController::class, 'show'])
+            ->name('api.forum.posts.show');
+        Route::post('/forum/posts/{post}/replies', [LearnerForumController::class, 'reply'])
+            ->middleware('throttle:api-forum-replies')
+            ->name('api.forum.posts.replies.store');
+        Route::post('/forum/posts/{post}/report', [LearnerForumController::class, 'report'])
+            ->middleware('throttle:api-forum-reports')
+            ->name('api.forum.posts.report');
+    });
 });
 
 Route::get('/units/{unit}/material/images/{image}', [UnitMaterialImageController::class, 'showForLearner'])

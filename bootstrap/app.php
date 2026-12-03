@@ -1,9 +1,10 @@
 <?php
 
-use App\Http\Middleware\EnsureRole;
-use App\Http\Middleware\EnsureLearnerConsent;
 use App\Http\Middleware\EnsureEditableModule;
+use App\Http\Middleware\EnsureForumOpen;
+use App\Http\Middleware\EnsureLearnerConsent;
 use App\Http\Middleware\EnsureModuleOwner;
+use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\RequireAdminPasswordChange;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
@@ -23,6 +24,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => EnsureRole::class,
             'learner.consent' => EnsureLearnerConsent::class,
+            'learner.forum.open' => EnsureForumOpen::class,
             'module.owner' => EnsureModuleOwner::class,
             'module.editable' => EnsureEditableModule::class,
             'temporary.password' => RequireAdminPasswordChange::class,
