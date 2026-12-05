@@ -4,6 +4,7 @@ use App\Enums\Role;
 use App\Http\Controllers\Api\AccountController;
 use App\Http\Controllers\Api\LearnerEvaluationController;
 use App\Http\Controllers\Api\LearnerForumController;
+use App\Http\Controllers\Api\LearnerHistoryController;
 use App\Http\Controllers\Api\LearnerMaterialController;
 use App\Http\Controllers\Web\Admin\UnitMaterialImageController;
 use Illuminate\Support\Facades\Route;
@@ -40,6 +41,12 @@ Route::middleware(['auth:sanctum', 'role:'.Role::Learner->value, 'learner.consen
     Route::post('/units/{unit}/complete', [LearnerMaterialController::class, 'complete'])
         ->name('api.units.complete');
     Route::get('/home', [LearnerMaterialController::class, 'home'])->name('api.home');
+
+    // FR-L24–FR-L27: private history, progress, and badge data for the token owner.
+    Route::get('/progress', [LearnerHistoryController::class, 'progress'])->name('api.progress');
+    Route::get('/history/modules/{module}', [LearnerHistoryController::class, 'moduleHistory'])
+        ->name('api.history.modules.show');
+    Route::get('/badges', [LearnerHistoryController::class, 'badges'])->name('api.badges');
 
     // FR-L17–FR-L23, FR-L28–FR-L30: learner evaluation API.
     Route::get('/modules/{module}/tests/{type}', [LearnerEvaluationController::class, 'testInfo'])

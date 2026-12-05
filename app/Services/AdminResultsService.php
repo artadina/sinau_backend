@@ -28,8 +28,8 @@ class AdminResultsService
     // FR-A10, AC-40: averages use the same latest completed attempts as the recap.
     public function moduleAverages(): Collection
     {
-        $pre = $this->latestAttemptsQuery('pre');
-        $post = $this->latestAttemptsQuery('post');
+        $pre = $this->latestCompletedAttemptsQuery('pre');
+        $post = $this->latestCompletedAttemptsQuery('post');
 
         $pairedScores = DB::query()
             ->fromSub($pre, 'latest_pre')
@@ -72,8 +72,8 @@ class AdminResultsService
             ->select('eligible.user_id', 'eligible.module_id')
             ->groupBy('eligible.user_id', 'eligible.module_id');
 
-        $latestPre = $this->latestAttemptsQuery('pre', $filters);
-        $latestPost = $this->latestAttemptsQuery('post', $filters);
+        $latestPre = $this->latestCompletedAttemptsQuery('pre', $filters);
+        $latestPost = $this->latestCompletedAttemptsQuery('post', $filters);
 
         $activeUnitCounts = DB::table('units')
             ->where('is_active', true)
@@ -136,7 +136,8 @@ class AdminResultsService
     }
 
     // FR-A08, FR-A10: resolve the latest completed attempt deterministically.
-    private function latestAttemptsQuery(string $type, array $filters = []): Builder
+    // FR-A08, FR-A10, FR-L24–FR-L26: share deterministic latest completed attempts with Learner history.
+    public function latestCompletedAttemptsQuery(string $type, array $filters = []): Builder
     {
         $attempts = DB::table('test_attempts as attempts')
             ->where('attempts.type', $type)
@@ -163,7 +164,14 @@ class AdminResultsService
 
                 $this->applyAttemptFilters($newer, $filters, 'newer_attempts');
             })
-            ->select('attempts.user_id', 'attempts.module_id', 'attempts.score');
+            ->select(
+                'attempts.id',
+                'attempts.user_id',
+                'attempts.module_id',
+                'attempts.type',
+                'attempts.score',
+                'attempts.completed_at',
+            );
     }
 
     // FR-A08, AC-39: use inclusive completion dates consistently for every aggregate.
@@ -171,6 +179,9 @@ class AdminResultsService
     {
         if (! empty($filters['module_id'])) {
             $query->where("{$table}.module_id", $filters['module_id']);
+        }
+        if (! empty($filters['user_id'])) {
+            $query->where("{$table}.user_id", $filters['user_id']);
         }
         if (! empty($filters['date_from'])) {
             $query->whereDate("{$table}.completed_at", '>=', $filters['date_from']);

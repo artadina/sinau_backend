@@ -9,6 +9,7 @@ use App\Models\TestQuestion;
 use App\Models\Unit;
 use App\Models\UnitQuiz;
 use App\Models\User;
+use App\Models\UserBadge;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -16,7 +17,7 @@ use RuntimeException;
 
 class DemoHistorySeeder extends Seeder
 {
-    // FR-A06, FR-A08, FR-A10, AC-38, AC-39, AC-40
+    // FR-A06, FR-A08, FR-A10, FR-L24–FR-L27, AC-28–AC-31, AC-38–AC-40
     public function run(): void
     {
         if (app()->environment('production')) {
@@ -187,5 +188,30 @@ class DemoHistorySeeder extends Seeder
                 );
             }
         }
+
+        // FR-L24, FR-L27, AC-28–AC-30: riwayat2 has repeated post-tests and one personal badge.
+        $learnerWithBadge = $learners[1];
+        foreach ($mainModule->units()->where('is_active', true)->get() as $unit) {
+            DB::table('learner_unit_progress')->updateOrInsert(
+                ['user_id' => $learnerWithBadge->id, 'unit_id' => $unit->id],
+                ['last_video_pos' => 300, 'is_completed' => true, 'updated_at' => now()],
+            );
+        }
+
+        $firstCompletedPostAt = TestAttempt::query()
+            ->where('user_id', $learnerWithBadge->id)
+            ->where('module_id', $mainModule->id)
+            ->where('type', 'post')
+            ->whereNotNull('completed_at')
+            ->orderBy('completed_at')
+            ->orderBy('id')
+            ->value('completed_at');
+        UserBadge::query()->firstOrCreate(
+            [
+                'user_id' => $learnerWithBadge->id,
+                'module_id' => $mainModule->id,
+            ],
+            ['earned_at' => $firstCompletedPostAt ?? now()],
+        );
     }
 }
