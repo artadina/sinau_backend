@@ -162,6 +162,21 @@ GET {{baseUrl}}/test-attempts/1/result
 Accept: application/json
 Authorization: Bearer {{token}}
 
+### List progress for published modules
+GET {{baseUrl}}/progress
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### Read history and score comparison for one module
+GET {{baseUrl}}/history/modules/{{moduleId}}
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### List personal badges
+GET {{baseUrl}}/badges
+Accept: application/json
+Authorization: Bearer {{token}}
+
 ### Post-test info
 GET {{baseUrl}}/modules/{{moduleId}}/tests/post
 Accept: application/json

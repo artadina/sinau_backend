@@ -899,9 +899,114 @@ Jawaban kosong boleh disimpan sebagai array kosong. `question_id` harus termasuk
         "learner_answers": ["A"],
         "correct_keys": ["A"],
         "is_correct": true,
+        "credit": 1.0,
         "explanation": "Memeriksa kebutuhan adalah langkah awal."
       }
-    ]
+    ],
+    "badge": null
+  }
+}
+```
+
+Untuk penyelesaian pertama post-test yang memenuhi semua unit aktif dan post-test, respons memuat lencana baru:
+
+```json
+{
+  "message": "Pengerjaan tes selesai.",
+  "data": {
+    "attempt_id": 2,
+    "type": "post",
+    "status": "selesai",
+    "score": 0,
+    "appreciation": "Terima kasih sudah menyelesaikan tes.",
+    "results": [
+      {
+        "question_id": 1,
+        "position": 1,
+        "question_text": "Soal post 1",
+        "options": {
+          "A": "Benar",
+          "B": "Salah",
+          "C": "Lainnya"
+        },
+        "learner_answers": [],
+        "correct_keys": ["A"],
+        "is_correct": false,
+        "credit": 0,
+        "explanation": "Pembahasan post 1."
+      },
+      {
+        "question_id": 2,
+        "position": 2,
+        "question_text": "Soal post 2",
+        "options": {
+          "A": "Benar",
+          "B": "Salah",
+          "C": "Lainnya"
+        },
+        "learner_answers": [],
+        "correct_keys": ["A"],
+        "is_correct": false,
+        "credit": 0,
+        "explanation": "Pembahasan post 2."
+      }
+    ],
+    "badge": {
+      "id": 1,
+      "module": {
+        "id": 1,
+        "title": "Modul 6b116df535f08"
+      },
+      "earned_at": "2026-12-03T13:26:13+00:00"
+    }
+  }
+}
+```
+
+Pada post-test yang diulang setelah lencana modul sudah ada, respons tetap memuat hasil pengerjaan tetapi `badge` bernilai `null`. Ini berarti pengerjaan baru dicatat, tetapi lencana tidak diberikan ulang:
+
+```json
+{
+  "message": "Pengerjaan tes selesai.",
+  "data": {
+    "attempt_id": 3,
+    "type": "post",
+    "status": "selesai",
+    "score": 0,
+    "appreciation": "Terima kasih sudah menyelesaikan tes.",
+    "results": [
+      {
+        "question_id": 1,
+        "position": 1,
+        "question_text": "Soal post 1",
+        "options": {
+          "A": "Benar",
+          "B": "Salah",
+          "C": "Lainnya"
+        },
+        "learner_answers": [],
+        "correct_keys": ["A"],
+        "is_correct": false,
+        "credit": 0,
+        "explanation": "Pembahasan post 1."
+      },
+      {
+        "question_id": 2,
+        "position": 2,
+        "question_text": "Soal post 2",
+        "options": {
+          "A": "Benar",
+          "B": "Salah",
+          "C": "Lainnya"
+        },
+        "learner_answers": [],
+        "correct_keys": ["A"],
+        "is_correct": false,
+        "credit": 0,
+        "explanation": "Pembahasan post 2."
+      }
+    ],
+    "badge": null
   }
 }
 ```
@@ -1000,17 +1105,201 @@ Skor kuis memakai rumus yang sama dengan tes; kuis unit tidak mengubah `test_att
 
 ---
 
-## Bagian D — Riwayat dan Forum
+## Bagian D — Riwayat, Progres, dan Lencana
 
-Semua endpoint di bagian ini memerlukan token Sanctum dengan role `learner` dan consent. Tanpa consent, respons `403` dengan `code: "consent_required"`. Data forum dibatasi pada modul yang dapat diakses Learner; tidak mengirim email atau data pribadi penulis. Forum modul baru terbuka setelah attempt `pre` milik Learner pada modul tersebut memiliki `completed_at`. Attempt yang baru dimulai atau belum selesai tidak membuka forum. Modul draft/tidak tersedia menghasilkan `404`; forum yang masih terkunci menghasilkan `403` dengan `code: "forum_locked"` dan petunjuk `Kerjakan pre-test dulu`.
-
-### Riwayat
+Semua endpoint riwayat, progres, dan lencana memerlukan Bearer token Sanctum milik akun ber-role `learner` dan consent yang sudah disetujui. Admin/Superadmin ditolak walaupun token mereka valid. Consent yang belum disetujui menghasilkan `403` dengan `code: "consent_required"`. Semua data dibatasi pada pengguna di token; request tidak menerima ID pengguna.
 
 | Method | URL | Tujuan | FR/AC |
 |---|---|---|---|
-| `GET` | `/api/history/modules/{module}` | Riwayat skor pre/post milik Learner beserta tanggal | FR-L24; AC-30 |
-| `GET` | `/api/history/progress` | Ringkasan progres seluruh modul dan lencana personal | FR-L26, FR-L27; AC-17, AC-30 |
-| `GET` | `/api/history/modules/{module}/comparison` | Perbandingan skor pre dan post | FR-L25; AC-28 |
+| `GET` | `/api/progress` | Daftar progres, skor, dan lencana per modul terbit | FR-L26, FR-L27; AC-17, AC-30 |
+| `GET` | `/api/history/modules/{module}` | Riwayat selesai per modul, nilai perbandingan grafik, dan status unit | FR-L24, FR-L25; AC-28, AC-29, AC-30 |
+| `GET` | `/api/badges` | Daftar lencana milik pengguna terautentikasi | FR-L27; AB-10; AC-28, AC-30 |
+
+### GET /api/progress
+
+Mengembalikan semua modul `published` dalam periode aktif, masing-masing satu kali, beserta ringkasan progres Learner. `data` selalu berupa daftar; modul yang belum memiliki progres atau riwayat tetap memuat skor `null` dan status tes yang sesuai. Daftar hanya kosong bila tidak ada modul terbit yang tersedia.
+
+**Respons sukses `200 OK`:** `data` adalah array dengan bentuk berikut.
+
+| Field | Tipe | Keterangan |
+|---|---|---|
+| `module` | object | `{id: integer, title: string}` |
+| `progress_percent` | integer | Persentase unit aktif selesai, dibulatkan ke bilangan bulat; `0` bila tidak ada unit aktif |
+| `units_completed` | integer | Jumlah unit aktif yang selesai |
+| `units_total` | integer | Jumlah seluruh unit aktif |
+| `pre_test.status` | string | `not_started`, `in_progress`, atau `completed` |
+| `post_test.status` | string | `locked`, `not_started`, `in_progress`, atau `completed` |
+| `post_test.units_remaining` | integer | Unit aktif yang belum selesai saat post-test `locked`; selain itu selalu `0` |
+| `pre_score` | number atau `null` | Skor pre-test selesai yang dipakai untuk perbandingan; maksimal 2 angka desimal |
+| `post_score` | number atau `null` | Skor post-test selesai terbaru yang dipakai untuk perbandingan; maksimal 2 angka desimal |
+| `score_difference` | number atau `null` | `post_score - pre_score` bila kedua skor tersedia; maksimal 2 angka desimal |
+| `attempt_count` | integer | Jumlah pengerjaan pre/post yang sudah selesai pada modul |
+| `badge` | object atau `null` | Lencana modul dengan bentuk objek lencana di bawah |
+
+Status unit mengikuti aturan Bagian B: tanpa baris progres berarti belum dimulai, progres yang belum selesai berarti sedang berjalan, dan `is_completed=true` berarti selesai. Seluruh hitungan unit dan persentase hanya memakai unit aktif.
+
+Skor pre/post dan selisih menggunakan aturan pemilihan pengerjaan terbaru yang sama dengan rekap Admin. Skor yang belum tersedia bernilai JSON `null`; semua skor dan selisih dikirim sebagai angka JSON, bukan string.
+
+Contoh respons dari test fitur:
+
+```json
+{
+  "data": [
+    {
+      "module": {
+        "id": 1,
+        "title": "Modul Riwayat 6b116df826454"
+      },
+      "progress_percent": 50,
+      "units_completed": 1,
+      "units_total": 2,
+      "pre_test": {
+        "status": "completed"
+      },
+      "post_test": {
+        "status": "locked",
+        "units_remaining": 1
+      },
+      "pre_score": 50,
+      "post_score": 83.25,
+      "score_difference": 33.25,
+      "attempt_count": 3,
+      "badge": null
+    }
+  ]
+}
+```
+
+### GET /api/history/modules/{module}
+
+Mengembalikan riwayat milik pengguna token untuk satu modul yang dapat diakses Learner. Modul draft atau modul yang tidak tersedia menghasilkan `404`. Riwayat kosong tetap menghasilkan respons `200` dengan daftar `attempts` dan `units` sesuai keadaan modul serta bagian perbandingan dan lencana yang belum tersedia bernilai `null`.
+
+**Respons sukses `200 OK`:** `data` berupa object dengan field berikut.
+
+| Field | Tipe | Keterangan |
+|---|---|---|
+| `module` | object | `{id: integer, title: string}` |
+| `attempts` | array | Semua pengerjaan pre/post yang telah selesai milik pengguna pada modul; urutan terbaru dahulu |
+| `attempts[].id` | integer | ID pengerjaan |
+| `attempts[].type` | string | `pre` atau `post` |
+| `attempts[].score` | number | Skor pengerjaan, maksimal 2 angka desimal |
+| `attempts[].completed_at` | string | Waktu selesai ISO 8601 beserta offset waktu |
+| `attempts[].used_for_comparison` | boolean | `true` untuk pengerjaan yang dipakai dalam nilai pre/post grafik |
+| `comparison` | object | Nilai untuk grafik, berisi `pre_score`, `post_score`, `score_difference`, `pre_attempt_id`, dan `post_attempt_id` |
+| `comparison.pre_score` | number atau `null` | Skor pre-test selesai yang dipilih |
+| `comparison.post_score` | number atau `null` | Skor post-test selesai terbaru yang dipilih |
+| `comparison.score_difference` | number atau `null` | Selisih post dikurangi pre; `null` bila salah satu skor belum tersedia |
+| `comparison.pre_attempt_id` | integer atau `null` | ID pengerjaan pre-test yang dipilih |
+| `comparison.post_attempt_id` | integer atau `null` | ID pengerjaan post-test yang dipilih |
+| `units` | array | Unit aktif dalam urutan modul |
+| `units[].id` | integer | ID unit |
+| `units[].title` | string | Judul unit |
+| `units[].status` | string | `not_started`, `in_progress`, atau `completed` |
+| `badge` | object atau `null` | Lencana modul bila sudah diberikan |
+
+Semua pengerjaan selesai disertakan meskipun tidak dipakai dalam perbandingan. Pengerjaan terbaru dipilih menurut `completed_at`; jika waktunya sama, ID pengerjaan terbesar menang, sesuai [AdminResultsService.php](/D:/KULIAH/xampp/htdocs/sinau_backend/app/Services/AdminResultsService.php). Hanya skor dan attempt ID yang terpilih memiliki nilai; masing-masing bagian bernilai `null` bila belum ada pengerjaan selesai yang sesuai. Hanya unit aktif yang dicantumkan.
+
+Contoh respons dari test fitur:
+
+```json
+{
+  "data": {
+    "module": {
+      "id": 1,
+      "title": "Modul Riwayat 6b116df67f55e"
+    },
+    "attempts": [
+      {
+        "id": 4,
+        "type": "post",
+        "score": 85,
+        "completed_at": "2026-12-02T13:26:14+00:00",
+        "used_for_comparison": true
+      },
+      {
+        "id": 3,
+        "type": "post",
+        "score": 75,
+        "completed_at": "2026-12-02T13:26:14+00:00",
+        "used_for_comparison": false
+      },
+      {
+        "id": 2,
+        "type": "post",
+        "score": 70,
+        "completed_at": "2026-12-01T13:26:14+00:00",
+        "used_for_comparison": false
+      },
+      {
+        "id": 1,
+        "type": "pre",
+        "score": 60,
+        "completed_at": "2026-11-28T13:26:14+00:00",
+        "used_for_comparison": true
+      }
+    ],
+    "comparison": {
+      "pre_score": 60,
+      "post_score": 85,
+      "score_difference": 25,
+      "pre_attempt_id": 1,
+      "post_attempt_id": 4
+    },
+    "units": [
+      {
+        "id": 1,
+        "title": "Unit 1",
+        "status": "in_progress"
+      },
+      {
+        "id": 2,
+        "title": "Unit 2",
+        "status": "not_started"
+      }
+    ],
+    "badge": null
+  }
+}
+```
+
+### GET /api/badges
+
+Mengembalikan hanya lencana milik pengguna terautentikasi. `data` selalu berupa daftar dan kosong bila pengguna belum memperoleh lencana.
+
+**Respons sukses `200 OK`:** `data` adalah array berisi objek lencana dengan bentuk yang sama di semua endpoint:
+
+| Field | Tipe | Keterangan |
+|---|---|---|
+| `id` | integer | ID lencana |
+| `module` | object | `{id: integer, title: string}` |
+| `earned_at` | string | Waktu perolehan ISO 8601 beserta offset waktu |
+
+Contoh respons dari test fitur:
+
+```json
+{
+  "data": [
+    {
+      "id": 1,
+      "module": {
+        "id": 1,
+        "title": "Modul Riwayat 6b116df411933"
+      },
+      "earned_at": "2026-12-03T13:26:12+00:00"
+    }
+  ]
+}
+```
+
+### Objek lencana dan aturan pemberian
+
+Objek lencana selalu berbentuk `{id, module: {id, title}, earned_at}`. Lencana diberikan satu kali per Learner per modul saat post-test modul selesai dan semua unit aktif telah selesai. Pemberian lencana dan penyelesaian attempt post-test dilakukan dalam satu transaksi. Unique `(user_id, module_id)` mencegah lencana ganda; pengulangan post-test tidak memberikan lencana lagi. Respons finish post-test di Bagian C tetap memakai nama field `badge`; objeknya mengikuti bentuk di atas, dan bernilai `null` bila tidak ada lencana baru yang diberikan pada pengerjaan tersebut.
+
+Pemilihan skor pre/post memakai aturan rekap Admin melalui service/query yang sama: pre-test selesai, post-test selesai terbaru, dan selisih `post - pre` hanya bila keduanya tersedia. Semua skor, termasuk skor di daftar attempts, dikirim sebagai angka JSON dengan maksimal 2 angka desimal; waktu dikirim sebagai ISO 8601 dengan offset waktu.
+
+Tidak ada endpoint atau field untuk peringkat, urutan peringkat, atau perbandingan antar pengguna. Data historis tidak dihapus saat modul berubah menjadi draft, tetapi modul draft tidak muncul di `/api/progress` dan endpoint riwayat modul tersebut menghasilkan `404`.
+
+**Error umum:** `401` token tidak ada/tidak valid/dicabut; `403` role bukan Learner atau consent belum diberikan (`code: "consent_required"`); `404` modul tidak ditemukan atau tidak tersedia; `429` terlalu banyak permintaan.
 
 ### Forum Learner
 

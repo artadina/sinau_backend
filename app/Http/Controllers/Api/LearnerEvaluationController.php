@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\SaveTestAnswersRequest;
 use App\Http\Requests\Api\SubmitUnitQuizRequest;
+use App\Http\Resources\Api\LearnerBadgeResource;
 use App\Models\Module;
 use App\Models\TestAttempt;
 use App\Models\TestAttemptAnswer;
@@ -12,6 +13,7 @@ use App\Models\TestQuestion;
 use App\Models\Unit;
 use App\Models\UnitQuiz;
 use App\Models\UnitQuizAttempt;
+use App\Models\UserBadge;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -198,13 +200,16 @@ class LearnerEvaluationController extends Controller
     {
         $this->ensureAttemptOwner($attempt, (int) $request->user()->id);
         if ($attempt->completed_at !== null) {
-            return $this->finishedTestResponse($attempt);
+            return $this->finishedTestResponse($attempt, $this->badgeForOriginalPostAttempt($attempt));
         }
 
         $result = DB::transaction(function () use ($attempt): array {
             $lockedAttempt = TestAttempt::query()->lockForUpdate()->findOrFail($attempt->id);
             if ($lockedAttempt->completed_at !== null) {
-                return $this->buildFinishedData($lockedAttempt);
+                return $this->buildFinishedData(
+                    $lockedAttempt,
+                    $this->badgeForOriginalPostAttempt($lockedAttempt),
+                );
             }
 
             $answers = TestAttemptAnswer::query()
@@ -223,12 +228,15 @@ class LearnerEvaluationController extends Controller
             $score = $answers->isEmpty()
                 ? 0
                 : round($totalCredit / $answers->count() * 100, 2);
+            $completedAt = now();
             $lockedAttempt->update([
                 'score' => number_format((float) $score, 2, '.', ''),
-                'completed_at' => now(),
+                'completed_at' => $completedAt,
             ]);
 
-            return $this->buildFinishedData($lockedAttempt);
+            $newBadge = $this->awardPostTestBadgeIfEligible($lockedAttempt);
+
+            return $this->buildFinishedData($lockedAttempt, $newBadge);
         });
 
         return response()->json([
@@ -374,15 +382,16 @@ class LearnerEvaluationController extends Controller
         ], $status);
     }
 
-    private function finishedTestResponse(TestAttempt $attempt): JsonResponse
+    // FR-L27, AC-28: preserve the first finish response when that same attempt is retried.
+    private function finishedTestResponse(TestAttempt $attempt, ?array $badge = null): JsonResponse
     {
         return response()->json([
             'message' => 'Pengerjaan tes selesai.',
-            'data' => $this->buildFinishedData($attempt),
+            'data' => $this->buildFinishedData($attempt, $badge),
         ]);
     }
 
-    private function buildFinishedData(TestAttempt $attempt): array
+    private function buildFinishedData(TestAttempt $attempt, ?array $newBadge = null): array
     {
         $answers = TestAttemptAnswer::query()
             ->where('attempt_id', $attempt->id)->orderBy('id')->with('question')->get();
@@ -411,7 +420,83 @@ class LearnerEvaluationController extends Controller
             'score' => round((float) $attempt->score, 2),
             'appreciation' => 'Terima kasih sudah menyelesaikan tes.',
             'results' => $results,
+            'badge' => $newBadge,
         ];
+    }
+
+    // FR-L27, AC-28: award once only after the post-test and every active unit are complete.
+    private function awardPostTestBadgeIfEligible(TestAttempt $attempt): ?array
+    {
+        if ($attempt->type !== 'post') {
+            return null;
+        }
+
+        $activeUnitIds = Unit::query()
+            ->where('module_id', $attempt->module_id)
+            ->where('is_active', true)
+            ->pluck('id');
+
+        if ($activeUnitIds->isEmpty()) {
+            return null;
+        }
+
+        $completedCount = DB::table('learner_unit_progress')
+            ->where('user_id', $attempt->user_id)
+            ->where('is_completed', true)
+            ->whereIn('unit_id', $activeUnitIds)
+            ->count();
+
+        if ($completedCount !== $activeUnitIds->count()) {
+            return null;
+        }
+
+        $badge = UserBadge::query()->firstOrCreate(
+            [
+                'user_id' => $attempt->user_id,
+                'module_id' => $attempt->module_id,
+            ],
+            ['earned_at' => $attempt->completed_at],
+        );
+
+        if (! $badge->wasRecentlyCreated) {
+            return null;
+        }
+
+        return (new LearnerBadgeResource($badge->load('module:id,title')))
+            ->resolve(request());
+    }
+
+    // FR-L27, AC-28: the original awarding attempt remains idempotent; later post attempts return null.
+    private function badgeForOriginalPostAttempt(TestAttempt $attempt): ?array
+    {
+        if ($attempt->type !== 'post') {
+            return null;
+        }
+
+        $firstCompletedPostId = TestAttempt::query()
+            ->where('user_id', $attempt->user_id)
+            ->where('module_id', $attempt->module_id)
+            ->where('type', 'post')
+            ->whereNotNull('completed_at')
+            ->orderBy('completed_at')
+            ->orderBy('id')
+            ->value('id');
+
+        if ((int) $firstCompletedPostId !== (int) $attempt->id) {
+            return null;
+        }
+
+        $badge = UserBadge::query()
+            ->with('module:id,title')
+            ->where('user_id', $attempt->user_id)
+            ->where('module_id', $attempt->module_id)
+            ->first();
+
+        if ($badge === null || ! $badge->earned_at->equalTo($attempt->completed_at)) {
+            return null;
+        }
+
+        return (new LearnerBadgeResource($badge))->resolve(request());
     }
 
     private function answerCredit(TestAttemptAnswer $answer): float

@@ -143,15 +143,37 @@ class LearnerEvaluationApiTest extends TestCase
         $first = $this->withToken($this->token($learner))
             ->postJson("/api/modules/{$module->id}/tests/post/start")
             ->assertCreated();
+        $this->assertDatabaseMissing('user_badges', [
+            'user_id' => $learner->id,
+            'module_id' => $module->id,
+        ]);
         $firstId = $first->json('data.attempt_id');
-        $this->withToken($this->token($learner))
+        $firstFinish = $this->withToken($this->token($learner))
             ->postJson("/api/test-attempts/{$firstId}/finish")->assertOk();
+        $firstFinish
+            ->assertJsonPath('data.badge.module.id', $module->id)
+            ->assertJsonMissingPath('data.badge.name');
+        $this->assertNotNull($firstFinish->json('data.badge.id'));
+        $this->assertNotNull($firstFinish->json('data.badge.earned_at'));
+        $this->assertEquals(
+            ['id', 'module', 'earned_at'],
+            array_keys($firstFinish->json('data.badge')),
+        );
 
         $second = $this->withToken($this->token($learner))
             ->postJson("/api/modules/{$module->id}/tests/post/start")
             ->assertCreated();
         $this->assertNotSame($firstId, $second->json('data.attempt_id'));
+        $secondFinish = $this->withToken($this->token($learner))
+            ->postJson("/api/test-attempts/{$second->json('data.attempt_id')}/finish")
+            ->assertOk();
+        $secondFinish->assertJsonPath('data.badge', null);
+        $retryFirstFinish = $this->withToken($this->token($learner))
+            ->postJson("/api/test-attempts/{$firstId}/finish")
+            ->assertOk();
+        $this->assertSame($firstFinish->json('data.badge'), $retryFirstFinish->json('data.badge'));
         $this->assertDatabaseCount('test_attempts', 3);
+        $this->assertDatabaseCount('user_badges', 1);
     }
 
     // AC-25, AC-26: unit quiz can repeat and never changes unit/test state.

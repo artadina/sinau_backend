@@ -245,7 +245,6 @@ erDiagram
 - **Throttle anti-spam:** tiap endpoint pembuatan topik, balasan, dan laporan dibatasi 5 permintaan per menit per pengguna.
 - **Skema:** laporan tetap memakai unique `(post_id, reported_by)` yang tersedia. Implementasi forum Learner tidak memerlukan migration baru.
 
-<<<<<<< Updated upstream
 ## 10. Content Governance
 
 Keputusan berikut menyelaraskan aturan publikasi dan alur Content Governance yang telah dikonfirmasi. Rincian kode PS-01–PS-30 dan acceptance criteria ada pada [PRD](./PRD.md); model data serta diagram alur ada pada [ERD](./ERD.md).
@@ -259,11 +258,17 @@ Keputusan berikut menyelaraskan aturan publikasi dan alur Content Governance yan
 - **PS-27:** SLA menghitung hari kerja Senin–Jumat, tanpa kalender hari libur; penanda muncul setelah dua hari kerja. SLA melewati batas setelah tiga hari kerja.
 - **PS-30:** edit minor modul terbit hanya untuk koreksi judul, deskripsi, dan thumbnail/sampul. Perubahan isi unit atau soal, termasuk typo di dalamnya, memakai salinan versi. Judul unik global kecuali anggota keluarga versi yang sama. Setelah versi baru disetujui, versi terbit lama langsung diarsipkan.
 - **Audit dan notifikasi:** keputusan/status direkam beserta aktor, waktu, catatan, dan metadata relevan; notifikasi in-panel hanya dapat dibaca oleh penerima.
-=======
-## 10. Format Soal
+## 11. Format Soal
 
 - **Format bank soal:** bank pre-test, post-test, dan kuis unit mendukung `multiple_choice`, `checkbox`, dan `true_false`. Pilihan ganda memakai satu kunci; checkbox dapat memakai satu atau lebih kunci; benar/salah memakai pilihan baku `Benar` dan `Salah`.
 - **Penilaian checkbox (AB-17):** skor per soal adalah jumlah kunci benar yang dipilih dibagi jumlah seluruh kunci benar. Pilihan yang bukan kunci benar tidak menambah nilai dan tidak mengurangi kredit.
 - **Penyimpanan kompatibel:** `question_format` mengidentifikasi format; `correct_keys` menyimpan seluruh kunci benar dan `selected_keys` menyimpan seluruh jawaban pada tes. Kolom karakter `correct_key` dan `selected_key` tetap dipertahankan sebagai nilai kunci pertama untuk data/konsumen lama.
-- **Status implementasi:** panel Admin mengelola ketiga format. API dan alur pengerjaan Learner/mobile belum tersedia; perhitungan skor pada aplikasi Learner menjadi pekerjaan lanjutan.
->>>>>>> Stashed changes
+- **Status implementasi:** panel Admin dan API Evaluasi Learner menggunakan ketiga format. Aplikasi mobile tidak diubah pada fase Riwayat dan Lencana.
+
+## Riwayat dan lencana
+
+- **Perbandingan skor (FR-L24, FR-L25, AC-28, AC-29):** nilai pre-test memakai pengerjaan pre-test selesai; nilai post-test memakai pengerjaan post-test selesai terbaru menurut `completed_at`, dengan ID terbesar sebagai pemutus waktu yang sama. Selisih adalah post dikurangi pre dan bernilai `null` bila salah satu skor belum tersedia. Riwayat Learner menggunakan service/query pemilihan pengerjaan terbaru yang sama dengan rekap Admin.
+- **Pemberian lencana (FR-L27, AB-10, AC-28):** lencana diberikan sekali per Learner per modul saat post-test selesai setelah seluruh unit aktif selesai. `firstOrCreate` dijalankan dalam transaksi finish; constraint unik `(user_id, module_id)` mencegah duplikasi. Pengulangan post-test tidak memberikan lencana kedua.
+- **Draft dan data lama:** modul draft tidak muncul di progres dan endpoint riwayat modul mengembalikan `404`. Riwayat yang telah tersimpan tidak dihapus saat modul berubah menjadi draft.
+- **Format API:** skor dan selisih berupa angka JSON dengan maksimal dua angka desimal; waktu berupa ISO 8601 dengan offset. Tidak ada parameter ID pengguna, peringkat, atau perbandingan antar pengguna. `attempt_count` menghitung pengerjaan tes selesai saja.
+- **Skema:** tabel `user_badges` dan constraint unik `(user_id, module_id)` sudah tersedia; tidak diperlukan migration baru untuk riwayat dan lencana.
