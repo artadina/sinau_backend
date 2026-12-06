@@ -24,7 +24,14 @@ class ModuleController extends Controller
     public function index(): View
     {
         return view('admin.modules.index', [
-            'modules' => Module::query()->with(['creator'])->withCount('units')->orderByDesc('id')->paginate(10),
+            'modules' => Module::query()
+                ->with(['creator'])
+                ->withCount('units')
+                ->withCount([
+                    'extensionRequests as pending_extension_count' => fn ($query) => $query->where('status', 'pending'),
+                ])
+                ->orderByDesc('id')
+                ->paginate(10),
         ]);
     }
 

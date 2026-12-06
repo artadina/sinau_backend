@@ -2,6 +2,7 @@ import './bootstrap';
 import {
     ArrowRight,
     BarChart3,
+    Bell,
     BookOpen,
     Check,
     ClipboardList,
@@ -25,6 +26,7 @@ createIcons({
     icons: {
         ArrowRight,
         BarChart3,
+        Bell,
         BookOpen,
         Check,
         ClipboardList,

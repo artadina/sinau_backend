@@ -25,12 +25,13 @@
                 </div>
             @else
                 <div class="overflow-x-auto">
-                    <table class="w-full min-w-[760px] text-left text-sm">
+                    <table class="w-full min-w-[900px] text-left text-sm">
                         <thead class="bg-maroon-50 text-xs uppercase tracking-wide text-maroon-900">
                             <tr>
                                 <th class="px-5 py-4 font-semibold">Modul</th>
                                 <th class="px-5 py-4 font-semibold">Unit</th>
                                 <th class="px-5 py-4 font-semibold">Status</th>
+                                <th class="px-5 py-4 font-semibold">Periode aktif</th>
                                 <th class="px-5 py-4 font-semibold">Pemilik</th>
                                 <th class="px-5 py-4 text-right font-semibold">Tindakan</th>
                             </tr>
@@ -67,6 +68,22 @@
                                             'published' => 'Terbit',
                                             'archived' => 'Diarsipkan',
                                         ][$module->status] ?? $module->status }}</span>
+                                    </td>
+                                    <td class="px-5 py-4 text-slate-700">
+                                        @if ($module->activePeriodLabel())
+                                            <p>{{ $module->activePeriodLabel() }}</p>
+                                            <span @class([
+                                                'mt-1 inline-flex rounded-full px-2 py-0.5 text-xs font-semibold',
+                                                'bg-sky-50 text-sky-800' => $module->activePeriodStatus() === 'Terjadwal',
+                                                'bg-emerald-50 text-emerald-800' => $module->activePeriodStatus() === 'Aktif',
+                                                'bg-slate-100 text-slate-700' => $module->activePeriodStatus() === 'Berakhir',
+                                            ])>{{ $module->activePeriodStatus() }}</span>
+                                            @if ($module->created_by === auth()->id() && $module->pending_extension_count > 0)
+                                                <p class="mt-1 text-xs font-medium text-amber-800">Perpanjangan diajukan</p>
+                                            @endif
+                                        @else
+                                            -
+                                        @endif
                                     </td>
                                     <td class="px-5 py-4 text-slate-700">{{ $module->creator?->display_name ?? 'Tidak diketahui' }}</td>
                                     <td class="px-5 py-4">
