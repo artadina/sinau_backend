@@ -9,6 +9,8 @@ use App\Models\Unit;
 use App\Models\UnitQuiz;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class AdminQuestionManagementTest extends TestCase
@@ -98,7 +100,8 @@ class AdminQuestionManagementTest extends TestCase
             ->assertSee('Format soal')
             ->assertSee('Checkbox')
             ->assertSee('Pilihan A')
-            ->assertSee('Opsional');
+            ->assertSee('Opsional')
+            ->assertSee('data-question-add-image', false);
 
         $this->post(route('admin.modules.questions.store', [$module, 'pre']), [
             'type' => 'pre',
@@ -162,6 +165,108 @@ class AdminQuestionManagementTest extends TestCase
         $trueFalseQuiz = $unit->quizzes()->where('question_format', 'true_false')->firstOrFail();
         $this->assertSame(['A' => 'Benar', 'B' => 'Salah'], $trueFalseQuiz->options);
         $this->assertSame(['A'], $trueFalseQuiz->answer_keys);
+    }
+
+    // FR-A05, FR-A11, AC-62: owners upload private images for question and explanation text.
+    public function test_admin_can_upload_and_display_private_question_images(): void
+    {
+        Storage::fake('local');
+
+        $admin = $this->admin();
+        $module = $this->module($admin);
+        $response = $this->actingAs($admin)->postJson(
+            route('admin.modules.question-images.store', $module),
+            ['image' => $this->pngFile()],
+        );
+
+        $response->assertCreated()->assertJsonStructure(['url', 'alt']);
+        $imageUrl = $response->json('url');
+        $image = basename(parse_url($imageUrl, PHP_URL_PATH));
+        Storage::disk('local')->assertExists("question-images/{$module->id}/{$image}");
+        $imageResponse = $this->get($imageUrl)->assertOk();
+        $cacheControl = $imageResponse->headers->get('Cache-Control');
+        $this->assertStringContainsString('private', $cacheControl);
+        $this->assertStringContainsString('no-store', $cacheControl);
+        $this->assertStringNotContainsString('public', $cacheControl);
+
+        $question = $this->questionData([
+            'type' => 'pre',
+            'question_text' => '<p>Perhatikan gambar.</p><img src="'.$imageUrl.'" alt="diagram">'
+                .'<img src="https://untrusted.example/image.jpg" alt="remote">',
+        ]);
+        $this->post(route('admin.modules.questions.store', [$module, 'pre']), $question)
+            ->assertRedirect(route('admin.modules.questions.index', [$module, 'pre']));
+
+        $storedQuestion = $module->testQuestions()->firstOrFail();
+        $this->assertStringContainsString($imageUrl, $storedQuestion->question_text);
+        $this->assertStringNotContainsString('https://untrusted.example', $storedQuestion->question_text);
+
+        $this->get(route('admin.modules.questions.index', [$module, 'pre']))
+            ->assertOk()
+            ->assertSee('<img src="'.$imageUrl.'"', false);
+
+        $otherAdmin = $this->admin();
+        $this->actingAs($otherAdmin)->get($imageUrl)->assertNotFound();
+
+        $learner = User::factory()->create(['role' => Role::Learner->value]);
+        $this->actingAs($learner)->get($imageUrl)->assertNotFound();
+
+        $module->update([
+            'status' => 'published',
+            'active_from' => today(),
+            'active_until' => today()->addDay(),
+        ]);
+        $this->actingAs($learner)->get($imageUrl)->assertOk();
+    }
+
+    // FR-A05, FR-A11, AC-62: enforce the image count in server-side question validation.
+    public function test_question_text_rejects_more_than_five_images(): void
+    {
+        $admin = $this->admin();
+        $module = $this->module($admin);
+        $imageUrl = '/modules/'.$module->id.'/question-images/123e4567-e89b-12d3-a456-426614174000.png';
+        $questionText = '<p>Soal bergambar</p>'.str_repeat('<img src="'.$imageUrl.'" alt="gambar">', 6);
+
+        $this->actingAs($admin)
+            ->post(route('admin.modules.questions.store', [$module, 'pre']), $this->questionData([
+                'type' => 'pre',
+                'question_text' => $questionText,
+            ]))
+            ->assertSessionHasErrors(['question_text']);
+
+        $this->assertDatabaseCount('test_questions', 0);
+
+        $this->post(route('admin.modules.questions.bulk', [$module, 'pre']), [
+            'source' => 'manual',
+            'questions' => [
+                $this->questionData([
+                    'explanation' => '<p>Pembahasan</p>'.str_repeat('<img src="'.$imageUrl.'" alt="gambar">', 6),
+                ]),
+            ],
+        ])->assertSessionHasErrors(['questions.0.explanation']);
+
+        $this->assertDatabaseCount('test_questions', 0);
+    }
+
+    // FR-A05, FR-A11, AC-62: reject non-image formats and images larger than ten megabytes.
+    public function test_question_image_upload_validates_format_and_file_size(): void
+    {
+        Storage::fake('local');
+        $admin = $this->admin();
+        $module = $this->module($admin);
+        $this->actingAs($admin);
+
+        $this->postJson(route('admin.modules.question-images.store', $module), [
+            'image' => UploadedFile::fake()->create('not-an-image.gif', 10, 'image/gif'),
+        ])->assertUnprocessable();
+
+        $this->postJson(route('admin.modules.question-images.store', $module), [
+            'image' => $this->pngFile('too-large.png', 10 * 1024 * 1024),
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['image'])
+            ->assertJsonPath('errors.image.0', 'Gambar soal maksimal 10 MB.');
+
+        $this->assertSame([], Storage::disk('local')->allFiles());
     }
 
     // FR-A05, FR-A11, AC-42: checkbox accepts multiple keys; single-answer formats reject them.
@@ -338,6 +443,71 @@ class AdminQuestionManagementTest extends TestCase
         $this->assertDatabaseMissing('unit_quizzes', ['id' => $quiz->id]);
     }
 
+    // FR-A11, AC-59, AC-60: unit quiz batches validate atomically and sanitize rich text.
+    public function test_admin_can_import_unit_quiz_batch_and_store_safe_rich_text(): void
+    {
+        $admin = $this->admin();
+        $module = $this->module($admin);
+        $unit = $this->unit($module);
+
+        $this->actingAs($admin)
+            ->get(route('admin.units.quizzes.index', $unit))
+            ->assertOk()
+            ->assertSee('Pilih file CSV')
+            ->assertSee('Template CSV')
+            ->assertSee('Tambah kartu soal')
+            ->assertSee(route('admin.units.quizzes.import', $unit), false);
+
+        $this->get(route('admin.units.quizzes.import', $unit))
+            ->assertOk()
+            ->assertSee('Pratinjau Impor CSV')
+            ->assertSee('Soal untuk ditambahkan')
+            ->assertSee('A|C');
+
+        $this->post(route('admin.units.quizzes.bulk', $unit), [
+            'source' => 'csv',
+            'questions' => [
+                $this->questionData([
+                    'question_text' => '<p><strong>Soal tebal</strong><script>alert(1)</script></p>',
+                    'explanation' => '<p><u>Pembahasan garis bawah</u></p>',
+                ]),
+                $this->questionData([
+                    'question_text' => '<p>Soal kedua</p>',
+                    'question_format' => 'checkbox',
+                    'correct_keys' => ['A', 'C'],
+                ]),
+            ],
+        ])->assertRedirect(route('admin.units.quizzes.index', $unit))
+            ->assertSessionHas('status', '2 soal berhasil ditambahkan.')
+            ->assertSessionHas('question-imported', true);
+
+        $this->assertDatabaseCount('unit_quizzes', 2);
+        $this->assertDatabaseHas('unit_quizzes', [
+            'unit_id' => $unit->id,
+            'question_text' => '<p><strong>Soal tebal</strong></p>',
+            'explanation' => '<p><u>Pembahasan garis bawah</u></p>',
+        ]);
+        $this->assertSame(
+            ['A', 'C'],
+            $unit->quizzes()->where('question_format', 'checkbox')->firstOrFail()->answer_keys,
+        );
+
+        $this->get(route('admin.units.quizzes.index', $unit))
+            ->assertOk()
+            ->assertSee('<strong>Soal tebal</strong>', false)
+            ->assertSee('<u>Pembahasan garis bawah</u>', false);
+
+        $this->post(route('admin.units.quizzes.bulk', $unit), [
+            'source' => 'manual',
+            'questions' => [
+                $this->questionData(['question_text' => 'Soal valid']),
+                $this->questionData(['question_text' => '']),
+            ],
+        ])->assertSessionHasErrors(['questions.1.question_text']);
+
+        $this->assertDatabaseCount('unit_quizzes', 2);
+    }
+
     // FR-A05, FR-A11, FR-S05: Learner and Superadmin are forbidden from question routes.
     public function test_only_admin_can_access_test_bank_and_unit_quiz_routes(): void
     {
@@ -390,6 +560,21 @@ class AdminQuestionManagementTest extends TestCase
             'correct_key' => 'A',
             'explanation' => 'Pembahasan jawaban.',
         ], $overrides);
+    }
+
+    // AC-62: create a small valid PNG fixture without requiring the optional GD extension.
+    private function pngFile(string $name = 'diagram.png', int $paddingBytes = 0): UploadedFile
+    {
+        $png = base64_decode(
+            'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADUlEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC',
+            true,
+        );
+
+        if ($png === false) {
+            throw new \RuntimeException('PNG fixture is invalid.');
+        }
+
+        return UploadedFile::fake()->createWithContent($name, $png.str_repeat("\0", $paddingBytes));
     }
 
     private function createTestQuestion(Module $module, string $type, string $text): TestQuestion

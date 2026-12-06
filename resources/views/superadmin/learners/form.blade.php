@@ -22,8 +22,8 @@
                     @error('business_name')<p class="mt-2 text-sm text-rose-700">{{ $message }}</p>@enderror
                 </div>
                 <div class="flex justify-end gap-3">
-                    <a href="{{ route('superadmin.learners.show', $learner) }}" class="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">Batal</a>
-                    <button class="rounded-xl bg-maroon-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-maroon-900">Simpan perubahan</button>
+                    <a href="{{ route('superadmin.learners.show', $learner) }}" class="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">Batal</a>
+                    <button class="inline-flex min-h-10 items-center justify-center rounded-xl bg-maroon-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-maroon-900">Simpan perubahan</button>
                 </div>
             </form>
         </div>
