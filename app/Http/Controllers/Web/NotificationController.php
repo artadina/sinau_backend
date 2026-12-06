@@ -42,4 +42,15 @@ class NotificationController extends Controller
             ? 'superadmin.notifications.index'
             : 'admin.notifications.index');
     }
+
+    // PS-29: mark only the authenticated recipient's unread notifications.
+    public function readAll(Request $request): RedirectResponse
+    {
+        $request->user()->unreadNotifications()->update([
+            'read_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return back()->with('status', 'Semua notifikasi ditandai sudah dibaca.');
+    }
 }

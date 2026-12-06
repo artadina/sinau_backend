@@ -1,14 +1,15 @@
 {{-- FR-SA07, PS-22, PS-27–PS-29 --}}
-@component('layouts.superadmin', ['title' => 'Antrean Review Modul'])
+@component('layouts.superadmin', ['title' => 'Kelola Modul'])
     <section class="space-y-8">
         <div>
-            <h1 class="text-2xl font-bold text-slate-900">Antrean review</h1>
-            <p class="mt-1 text-sm text-slate-600">Urutan pengajuan dari yang terlama; penanda SLA dihitung berdasarkan hari kerja Senin–Jumat.</p>
+            <h1 class="text-2xl font-bold text-slate-900">Kelola modul</h1>
+            <p class="mt-1 text-sm text-slate-600">Antrean review, daftar modul, dan pengajuan perpanjangan.</p>
         </div>
 
         <div class="glass-card overflow-hidden rounded-2xl">
             <div class="border-b border-slate-100 px-5 py-4">
-                <h2 class="font-bold text-slate-900">Pengajuan modul</h2>
+                <h2 class="font-bold text-slate-900">Antrean review</h2>
+                <p class="mt-1 text-xs text-slate-600">Urutan pengajuan dari yang terlama; penanda SLA dihitung berdasarkan hari kerja Senin–Jumat.</p>
             </div>
             @forelse ($submissions as $module)
                 <div class="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 last:border-b-0 sm:flex-row sm:items-center sm:justify-between">

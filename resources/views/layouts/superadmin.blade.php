@@ -23,24 +23,6 @@
             </button>
         </div>
         <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-5" aria-label="Navigasi Superadmin">
-            @foreach ([
-                ['Antrean Review Modul', route('superadmin.modules.index'), 'modules', 'book-open-check'],
-                ['Notifikasi', route('superadmin.notifications.index'), 'notifications', 'bell'],
-            ] as [$label, $url, $section, $icon])
-                <a href="{{ $url }}" @class([
-                    'group flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition',
-                    'bg-gradient-to-r from-maroon-600 to-maroon-700 text-white shadow-md shadow-black/15' => request()->routeIs("superadmin.{$section}.*"),
-                    'text-maroon-100 hover:bg-white/10 hover:text-white' => ! request()->routeIs("superadmin.{$section}.*"),
-                ]) @if (request()->routeIs("superadmin.{$section}.*")) aria-current="page" @endif>
-                    <i data-lucide="{{ $icon }}" class="h-4 w-4 shrink-0"></i>
-                    <span>{{ $label }}</span>
-                    @if ($section === 'notifications' && auth()->user()->unreadNotifications()->count() > 0)
-                        <span class="ml-auto rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white">
-                            {{ auth()->user()->unreadNotifications()->count() }}
-                        </span>
-                    @endif
-                </a>
-            @endforeach
             <p class="mb-3 px-4 text-[10px] font-bold uppercase tracking-[0.16em] text-maroon-300">Kelola Akun</p>
             @foreach ([
                 ['Kelola Akun Admin', route('superadmin.admins.index'), 'admins', 'shield-check'],
@@ -55,6 +37,15 @@
                     <span>{{ $label }}</span>
                 </a>
             @endforeach
+            <p class="mb-3 mt-6 px-4 text-[10px] font-bold uppercase tracking-[0.16em] text-maroon-300">Kelola Modul</p>
+            <a href="{{ route('superadmin.modules.index') }}" @class([
+                'group flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition',
+                'bg-gradient-to-r from-maroon-600 to-maroon-700 text-white shadow-md shadow-black/15' => request()->routeIs('superadmin.modules.*'),
+                'text-maroon-100 hover:bg-white/10 hover:text-white' => ! request()->routeIs('superadmin.modules.*'),
+            ]) @if (request()->routeIs('superadmin.modules.*')) aria-current="page" @endif>
+                <i data-lucide="book-open-check" class="h-4 w-4 shrink-0"></i>
+                <span>Antrean modul</span>
+            </a>
         </nav>
         <div class="border-t border-white/10 p-4">
             <div class="flex items-center gap-3">
@@ -82,13 +73,16 @@
                 </button>
                 <div class="min-w-0">
                     <p class="truncate text-lg font-bold text-slate-900 sm:text-xl">{{ $title }}</p>
-                    <p class="hidden text-xs text-slate-500 sm:block">Pengelolaan akun Sinau</p>
+                    <p class="hidden text-xs text-slate-500 sm:block">Pengelolaan modul dan akun Sinau</p>
                 </div>
             </div>
-            <span class="inline-flex shrink-0 items-center gap-2 rounded-full border border-maroon-100 bg-maroon-50 px-3 py-1.5 text-xs font-semibold text-maroon-800">
-                <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
-                Superadmin
-            </span>
+            <div class="flex shrink-0 items-center gap-3">
+                @include('notifications._dropdown')
+                <span class="inline-flex items-center gap-2 rounded-full border border-maroon-100 bg-maroon-50 px-3 py-1.5 text-xs font-semibold text-maroon-800">
+                    <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+                    Superadmin
+                </span>
+            </div>
         </header>
         <main class="relative mx-auto max-w-7xl p-4 sm:p-7 lg:p-9">
             @if (session('status'))

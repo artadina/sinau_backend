@@ -43,7 +43,8 @@ class SuperadminAccountManagementTest extends TestCase
             ->assertOk()
             ->assertSee('Kelola Akun Learner')
             ->assertDontSee('Menu Admin')
-            ->assertDontSee('Kelola Modul');
+            ->assertSee('Kelola Modul')
+            ->assertSee('Antrean modul');
     }
 
     // FR-SA02, AC-11, AB-16: system-generated password is shown once and client role input is ignored.

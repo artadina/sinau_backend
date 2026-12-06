@@ -58,6 +58,7 @@ Route::prefix('admin')
         Route::redirect('/', '/admin/dashboard')->name('home');
         Route::get('/dashboard', DashboardController::class)->name('dashboard');
         Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+        Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
         Route::post('/notifications/{notification}/read', [NotificationController::class, 'read'])
             ->name('notifications.read');
         // FR-A06, FR-A08, FR-A09
@@ -188,6 +189,7 @@ Route::prefix('superadmin')
     ->group(function (): void {
         Route::redirect('/', '/superadmin/admins')->name('home');
         Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+        Route::post('/notifications/read-all', [NotificationController::class, 'readAll'])->name('notifications.read-all');
         Route::post('/notifications/{notification}/read', [NotificationController::class, 'read'])
             ->name('notifications.read');
         Route::get('/modules', [ModuleReviewController::class, 'index'])->name('modules.index');

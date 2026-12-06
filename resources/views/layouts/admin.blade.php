@@ -34,19 +34,6 @@
                     ['Rekap Hasil', 'results', 'bar-chart-3'],
                 ];
             @endphp
-            <a href="{{ route('admin.notifications.index') }}" @class([
-                'group mb-2 flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition',
-                'bg-gradient-to-r from-maroon-600 to-maroon-700 text-white shadow-md shadow-black/15' => request()->routeIs('admin.notifications.*'),
-                'text-maroon-100 hover:bg-white/10 hover:text-white' => ! request()->routeIs('admin.notifications.*'),
-            ])>
-                <i data-lucide="bell" class="h-4 w-4 shrink-0"></i>
-                <span>Notifikasi</span>
-                @if (auth()->user()->unreadNotifications()->count() > 0)
-                    <span class="ml-auto rounded-full bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white">
-                        {{ auth()->user()->unreadNotifications()->count() }}
-                    </span>
-                @endif
-            </a>
             @foreach ($adminMenu as [$label, $slug, $icon])
                 <a href="/admin/{{ $slug }}" @class([
                     'group flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition',
@@ -94,10 +81,13 @@
                     <p class="hidden text-xs text-slate-500 sm:block">Panel pengelolaan pembelajaran Sinau</p>
                 </div>
             </div>
-            <span class="inline-flex shrink-0 items-center gap-2 rounded-full border border-maroon-100 bg-maroon-50 px-3 py-1.5 text-xs font-semibold text-maroon-800">
-                <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
-                Admin
-            </span>
+            <div class="flex shrink-0 items-center gap-3">
+                @include('notifications._dropdown')
+                <span class="inline-flex items-center gap-2 rounded-full border border-maroon-100 bg-maroon-50 px-3 py-1.5 text-xs font-semibold text-maroon-800">
+                    <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+                    Admin
+                </span>
+            </div>
         </header>
 
         <main class="relative mx-auto max-w-7xl p-4 sm:p-7 lg:p-9">
