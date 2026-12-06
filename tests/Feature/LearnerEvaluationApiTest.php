@@ -18,6 +18,30 @@ class LearnerEvaluationApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    // FR-L17, FR-L22, AC-19, AC-20: expose the pre-test contract routes to Learner accounts.
+    public function test_pretest_contract_routes_return_info_and_start_an_attempt(): void
+    {
+        $learner = $this->learner();
+        $module = $this->module(preCount: 2);
+        $this->test_questions($module, 'pre', 2);
+        $token = $this->token($learner);
+
+        $this->withToken($token)->getJson("/api/modules/{$module->id}/pre-test")
+            ->assertOk()
+            ->assertJsonPath('data.type', 'pre')
+            ->assertJsonPath('data.status', 'belum_mulai')
+            ->assertJsonPath('data.locked', false)
+            ->assertJsonPath(
+                'data.pre_test_notice',
+                'Ini hanya untuk mengetahui pemahaman awalmu, bukan penilaian',
+            );
+
+        $this->withToken($token)->postJson("/api/modules/{$module->id}/pre-test/attempts")
+            ->assertCreated()
+            ->assertJsonPath('data.type', 'pre')
+            ->assertJsonPath('data.questions.0.question_text', 'Soal pre 1');
+    }
+
     // FR-L17, FR-L22, AC-19, AC-20, AC-21: unit access, start, and idempotent resume.
     public function test_pretest_unlocks_units_and_resume_keeps_the_same_question_set(): void
     {
