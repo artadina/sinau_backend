@@ -131,6 +131,7 @@ function showMessage(element, text, isError = false) {
     element.classList.add(isError ? 'text-rose-800' : 'text-emerald-800');
 }
 
+// FR-A05, FR-A11, PS-16: keep A/B required and require intermediate options only when D is used.
 function syncQuestionFormat(question) {
     const format = question.querySelector('[data-question-format]')?.value ?? 'multiple_choice';
     const isTrueFalse = format === 'true_false';
@@ -153,7 +154,8 @@ function syncQuestionFormat(question) {
 
         input.readOnly = isFixedChoice;
         input.disabled = isTrueFalse && !isFixedChoice;
-        input.required = !isTrueFalse && ['A', 'B', 'C'].includes(key);
+        const fourthOption = question.querySelector('[data-question-option="D"]');
+        input.required = !isTrueFalse && (['A', 'B'].includes(key) || (key === 'C' && fourthOption?.value.trim()));
         wrapper?.classList.toggle('hidden', isTrueFalse && !isFixedChoice);
     });
 

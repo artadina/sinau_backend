@@ -11,9 +11,8 @@
             <h2 class="text-lg font-bold text-slate-900">Metadata dan periode aktif</h2>
             <dl class="mt-4 grid gap-4 sm:grid-cols-2">
                 <div><dt class="text-xs font-semibold text-slate-500">Deskripsi</dt><dd class="mt-1 text-sm text-slate-800">{{ $module->description }}</dd></div>
-                <div><dt class="text-xs font-semibold text-slate-500">Kategori/topik</dt><dd class="mt-1 text-sm text-slate-800">{{ $module->category }}</dd></div>
                 <div><dt class="text-xs font-semibold text-slate-500">Tujuan pembelajaran</dt><dd class="mt-1 whitespace-pre-line text-sm text-slate-800">{{ $module->learning_objectives }}</dd></div>
-                <div><dt class="text-xs font-semibold text-slate-500">Target peserta / kesulitan</dt><dd class="mt-1 text-sm text-slate-800">{{ $module->target_audience }} · {{ $module->difficulty }}</dd></div>
+                <div><dt class="text-xs font-semibold text-slate-500">Tingkat kesulitan</dt><dd class="mt-1 text-sm text-slate-800">{{ $module->difficulty }}</dd></div>
                 <div><dt class="text-xs font-semibold text-slate-500">Periode aktif</dt><dd class="mt-1 text-sm text-slate-800">{{ $module->active_from?->format('d M Y') }} – {{ $module->active_until?->format('d M Y') }}</dd></div>
             </dl>
             @if ($module->cover_image)

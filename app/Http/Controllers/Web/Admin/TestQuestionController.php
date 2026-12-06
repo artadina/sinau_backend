@@ -48,7 +48,7 @@ class TestQuestionController extends Controller
             'type' => $type,
             'question' => new TestQuestion([
                 'question_format' => 'multiple_choice',
-                'options' => ['A' => '', 'B' => '', 'C' => ''],
+                'options' => ['A' => '', 'B' => ''],
                 'correct_keys' => ['A'],
             ]),
         ]);

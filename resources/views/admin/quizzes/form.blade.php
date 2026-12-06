@@ -27,14 +27,15 @@
                     @endforeach
                 </select>
                 @error('question_format')<p class="mt-1.5 text-sm text-rose-700">{{ $message }}</p>@enderror
+                <p class="mt-1.5 text-xs text-slate-500">Pilihan A dan B wajib; pilihan C dan D dapat ditambahkan berurutan. Minimal 2 opsi.</p>
             </div>
 
-            @php($options = old('options', $quiz->options ?? ['A' => '', 'B' => '', 'C' => '']))
+            @php($options = old('options', $quiz->options ?? ['A' => '', 'B' => '']))
             @php($correctKeys = old('correct_keys', $quiz->answer_keys))
             @foreach (['A', 'B', 'C', 'D'] as $key)
                 <div data-question-option-wrap="{{ $key }}">
-                    <label for="option_{{ $key }}" class="mb-1.5 block text-sm font-semibold text-slate-800">Pilihan {{ $key }} @if ($key !== 'D')<span class="text-rose-600" aria-label="wajib diisi">*</span>@else<span class="font-normal text-slate-500">(Opsional)</span>@endif</label>
-                    <input id="option_{{ $key }}" name="options[{{ $key }}]" value="{{ $options[$key] ?? '' }}" @required(in_array($key, ['A', 'B', 'C'], true)) maxlength="255" data-question-option="{{ $key }}" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm">
+                    <label for="option_{{ $key }}" class="mb-1.5 block text-sm font-semibold text-slate-800">Pilihan {{ $key }} @if (in_array($key, ['A', 'B'], true))<span class="text-rose-600" aria-label="wajib diisi">*</span>@else<span class="font-normal text-slate-500">(Opsional)</span>@endif</label>
+                    <input id="option_{{ $key }}" name="options[{{ $key }}]" value="{{ $options[$key] ?? '' }}" @required(in_array($key, ['A', 'B'], true)) maxlength="255" data-question-option="{{ $key }}" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm">
                     @error('options.'.$key)<p class="mt-1.5 text-sm text-rose-700">{{ $message }}</p>@enderror
                 </div>
             @endforeach

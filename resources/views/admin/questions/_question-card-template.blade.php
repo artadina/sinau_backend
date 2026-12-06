@@ -17,12 +17,13 @@
                 <option value="true_false">Benar / Salah</option>
             </select>
             <p data-error-for="questions.__INDEX__.question_format" class="mt-1 hidden text-sm text-rose-700"></p>
+            <p class="mt-1.5 text-xs text-slate-500">Pilihan A dan B wajib; pilihan C dan D dapat ditambahkan berurutan. Minimal 2 opsi.</p>
         </div>
         <div class="grid gap-3 sm:grid-cols-2">
             @foreach (['A', 'B', 'C', 'D'] as $key)
                 <div data-question-option-wrap="{{ $key }}">
-                    <label for="question-__INDEX__-option-{{ $key }}" class="mb-1.5 block text-sm font-semibold text-slate-800">Pilihan {{ $key }} @if ($key !== 'D')<span class="text-rose-600" aria-label="wajib diisi">*</span>@else<span class="font-normal text-slate-500">(Opsional)</span>@endif</label>
-                    <input id="question-__INDEX__-option-{{ $key }}" name="questions[__INDEX__][options][{{ $key }}]" maxlength="255" @required($key !== 'D') data-question-option="{{ $key }}" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm">
+                    <label for="question-__INDEX__-option-{{ $key }}" class="mb-1.5 block text-sm font-semibold text-slate-800">Pilihan {{ $key }} @if (in_array($key, ['A', 'B'], true))<span class="text-rose-600" aria-label="wajib diisi">*</span>@else<span class="font-normal text-slate-500">(Opsional)</span>@endif</label>
+                    <input id="question-__INDEX__-option-{{ $key }}" name="questions[__INDEX__][options][{{ $key }}]" maxlength="255" @required(in_array($key, ['A', 'B'], true)) data-question-option="{{ $key }}" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm">
                     <p data-error-for="questions.__INDEX__.options.{{ $key }}" class="mt-1 hidden text-sm text-rose-700"></p>
                 </div>
             @endforeach

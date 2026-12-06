@@ -31,7 +31,7 @@ class UnitQuizController extends Controller
             'module' => $unit->module,
             'quiz' => new UnitQuiz([
                 'question_format' => 'multiple_choice',
-                'options' => ['A' => '', 'B' => '', 'C' => ''],
+                'options' => ['A' => '', 'B' => ''],
                 'correct_keys' => ['A'],
             ]),
         ]);

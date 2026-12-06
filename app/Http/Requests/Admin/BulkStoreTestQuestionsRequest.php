@@ -29,10 +29,13 @@ class BulkStoreTestQuestionsRequest extends FormRequest
             $question['question_format'] ??= 'multiple_choice';
             if ($question['question_format'] === 'true_false') {
                 $question['options'] = ['A' => 'Benar', 'B' => 'Salah'];
-            } elseif (is_array($question['options'] ?? null)
-                && array_key_exists('D', $question['options'])
-                && trim((string) ($question['options']['D'] ?? '')) === '') {
-                unset($question['options']['D']);
+            } elseif (is_array($question['options'] ?? null)) {
+                foreach (['D', 'C'] as $key) {
+                    if (array_key_exists($key, $question['options'])
+                        && trim((string) ($question['options'][$key] ?? '')) === '') {
+                        unset($question['options'][$key]);
+                    }
+                }
             }
 
             if (! is_array($question['correct_keys'] ?? null) && isset($question['correct_key'])) {
@@ -79,6 +82,20 @@ class BulkStoreTestQuestionsRequest extends FormRequest
 
                     if ($keys !== $expected) {
                         $fail('Pilihan jawaban harus berurutan dari A dan tidak boleh ada yang kosong.');
+
+                        return;
+                    }
+
+                    foreach ($value as $option) {
+                        if (! is_string($option) || trim($option) === '') {
+                            $fail('Pilihan jawaban tidak boleh kosong.');
+
+                            return;
+                        }
+                    }
+
+                    if (count($value) < config('content.minimum_question_options')) {
+                        $fail('Pilihan jawaban harus memiliki minimal '.config('content.minimum_question_options').' opsi.');
                     }
                 },
             ],
@@ -88,18 +105,6 @@ class BulkStoreTestQuestionsRequest extends FormRequest
                 'nullable',
                 'string',
                 'max:255',
-                function (string $attribute, mixed $value, \Closure $fail): void {
-                    if (! preg_match('/^questions\.(\d+)\.options\.C$/', $attribute, $matches)) {
-                        $fail('Daftar soal tidak valid.');
-
-                        return;
-                    }
-
-                    $format = $this->input('questions.'.$matches[1].'.question_format', 'multiple_choice');
-                    if ($format !== 'true_false' && trim((string) $value) === '') {
-                        $fail('Pilihan C wajib diisi untuk format pilihan ganda dan checkbox.');
-                    }
-                },
             ],
             'questions.*.options.D' => ['nullable', 'string', 'max:255'],
             'questions.*.correct_keys' => [
@@ -156,7 +161,7 @@ class BulkStoreTestQuestionsRequest extends FormRequest
             'required' => ':attribute wajib diisi.',
             'source.in' => ':attribute tidak valid.',
             'array' => ':attribute tidak valid.',
-            'min' => ':attribute harus berjumlah minimal 3.',
+            'min' => ':attribute harus berjumlah minimal 1.',
             'max' => ':attribute maksimal :max pilihan.',
             'questions.*.correct_keys.max' => 'Kunci jawaban maksimal :max pilihan.',
             'string' => ':attribute harus berupa teks.',
@@ -165,7 +170,6 @@ class BulkStoreTestQuestionsRequest extends FormRequest
             'questions.*.correct_keys.min' => 'Pilih minimal satu kunci jawaban.',
             'in' => 'Kunci jawaban harus sesuai dengan pilihan yang tersedia.',
             'questions.*.question_format.in' => 'Format soal tidak valid.',
-            'questions.*.options.C.required_unless' => 'Pilihan C wajib diisi untuk format pilihan ganda dan checkbox.',
             'questions.min' => 'Tambahkan minimal satu soal sebelum menyimpan.',
             'questions.*.options.*.max' => ':attribute maksimal 255 karakter.',
         ];

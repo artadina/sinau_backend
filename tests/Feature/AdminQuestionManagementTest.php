@@ -106,7 +106,7 @@ class AdminQuestionManagementTest extends TestCase
             'options' => ['A' => 'Satu', 'B' => 'Dua'],
             'correct_key' => 'C',
             'explanation' => '',
-        ])->assertSessionHasErrors(['question_text', 'options.C', 'correct_keys.0', 'explanation']);
+        ])->assertSessionHasErrors(['question_text', 'correct_keys.0', 'explanation']);
 
         $this->post(route('admin.modules.questions.store', [$module, 'pre']), $this->questionData([
             'type' => 'pre',
@@ -185,6 +185,42 @@ class AdminQuestionManagementTest extends TestCase
         ]))->assertSessionHasErrors(['correct_keys.1']);
     }
 
+    // PS-16, FR-A05, FR-A11: multiple-choice accepts exactly two options in both authoring flows.
+    public function test_multiple_choice_accepts_two_options_for_test_and_unit_quiz_questions(): void
+    {
+        $admin = $this->admin();
+        $module = $this->module($admin);
+        $unit = $this->unit($module);
+        $twoOptions = [
+            'options' => ['A' => 'Pilihan pertama', 'B' => 'Pilihan kedua'],
+            'correct_keys' => ['B'],
+        ];
+
+        $this->actingAs($admin)
+            ->post(route('admin.modules.questions.store', [$module, 'pre']), $this->questionData($twoOptions + ['type' => 'pre']))
+            ->assertRedirect(route('admin.modules.questions.index', [$module, 'pre']));
+
+        $this->post(route('admin.units.quizzes.store', $unit), $this->questionData($twoOptions))
+            ->assertRedirect(route('admin.units.quizzes.index', $unit));
+
+        $this->post(route('admin.modules.questions.store', [$module, 'pre']), $this->questionData([
+            'options' => ['A' => 'Satu'],
+        ]))->assertSessionHasErrors(['options', 'options.B']);
+
+        $this->post(route('admin.modules.questions.store', [$module, 'pre']), $this->questionData([
+            'options' => ['A' => 'Satu', 'B' => 'Dua', 'C' => '', 'D' => 'Empat'],
+        ]))->assertSessionHasErrors(['options']);
+
+        $this->assertSame(
+            ['A' => 'Pilihan pertama', 'B' => 'Pilihan kedua'],
+            $module->testQuestions()->firstOrFail()->options,
+        );
+        $this->assertSame(
+            ['A' => 'Pilihan pertama', 'B' => 'Pilihan kedua'],
+            $unit->quizzes()->firstOrFail()->options,
+        );
+    }
+
     // FR-A05, AC-42: batch saves are all-or-nothing and derive test type from the selected tab.
     public function test_admin_can_save_multiple_test_questions_atomically(): void
     {
@@ -195,7 +231,10 @@ class AdminQuestionManagementTest extends TestCase
             ->post(route('admin.modules.questions.bulk', [$module, 'pre']), [
                 'source' => 'manual',
                 'questions' => [
-                    $this->questionData(['question_text' => 'Soal batch satu']),
+                    $this->questionData([
+                        'question_text' => 'Soal batch satu',
+                        'options' => ['A' => 'Satu', 'B' => 'Dua'],
+                    ]),
                     $this->questionData([
                         'question_text' => 'Soal batch dua',
                         'options' => [

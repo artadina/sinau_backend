@@ -20,9 +20,12 @@ abstract class QuestionFormRequest extends FormRequest
 
         if ($format === 'true_false') {
             $options = ['A' => 'Benar', 'B' => 'Salah'];
-        } elseif (is_array($options) && array_key_exists('D', $options)
-            && trim((string) ($options['D'] ?? '')) === '') {
-            unset($options['D']);
+        } elseif (is_array($options)) {
+            foreach (['D', 'C'] as $key) {
+                if (array_key_exists($key, $options) && trim((string) ($options[$key] ?? '')) === '') {
+                    unset($options[$key]);
+                }
+            }
         }
 
         $correctKeys = $this->input('correct_keys');
@@ -64,12 +67,26 @@ abstract class QuestionFormRequest extends FormRequest
                         $fail($format === 'true_false'
                             ? 'Soal benar/salah harus memakai pilihan Benar dan Salah.'
                             : 'Pilihan jawaban harus berurutan dari A dan tidak boleh ada yang kosong.');
+
+                        return;
+                    }
+
+                    foreach ($value as $option) {
+                        if (! is_string($option) || trim($option) === '') {
+                            $fail('Pilihan jawaban tidak boleh kosong.');
+
+                            return;
+                        }
+                    }
+
+                    if (count($value) < config('content.minimum_question_options')) {
+                        $fail('Pilihan jawaban harus memiliki minimal '.config('content.minimum_question_options').' opsi.');
                     }
                 },
             ],
             'options.A' => ['required', 'string', 'max:255'],
             'options.B' => ['required', 'string', 'max:255'],
-            'options.C' => ['required_unless:question_format,true_false', 'string', 'max:255'],
+            'options.C' => ['nullable', 'string', 'max:255'],
             'options.D' => ['nullable', 'string', 'max:255'],
             'correct_keys' => [
                 'required',
@@ -118,7 +135,6 @@ abstract class QuestionFormRequest extends FormRequest
             'in' => 'Kunci jawaban harus sesuai dengan pilihan yang tersedia.',
             'distinct' => 'Kunci jawaban tidak boleh dipilih lebih dari sekali.',
             'question_format.in' => 'Format soal tidak valid.',
-            'options.C.required_unless' => 'Pilihan C wajib diisi untuk format pilihan ganda dan checkbox.',
             'options.*.max' => ':attribute maksimal 255 karakter.',
         ];
     }
