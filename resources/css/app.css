@@ -54,6 +54,42 @@
         @apply bg-maroon-100 text-maroon-900;
     }
 
+    .question-rich-toolbar {
+        @apply flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1;
+    }
+
+    .question-toolbar-button {
+        @apply inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-white hover:text-maroon-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-maroon-600;
+    }
+
+    .question-toolbar-button[aria-pressed='true'] {
+        @apply bg-white text-maroon-900 shadow-sm;
+    }
+
+    .question-rich-editor {
+        @apply min-h-32 w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm outline-none focus-within:border-maroon-600 focus-within:ring-2 focus-within:ring-maroon-100;
+    }
+
+    .question-rich-text-content p {
+        @apply my-1;
+    }
+
+    .question-rich-text-content ul {
+        @apply my-1 list-disc pl-6;
+    }
+
+    .question-rich-text-content ol {
+        @apply my-1 list-decimal pl-6;
+    }
+
+    .question-rich-text-content li p {
+        @apply my-0;
+    }
+
+    .question-rich-text-content img {
+        @apply my-2 max-h-96 max-w-full rounded-lg object-contain;
+    }
+
     .auth-glow {
         background: radial-gradient(circle, rgb(128 0 32 / 12%), transparent 70%);
     }

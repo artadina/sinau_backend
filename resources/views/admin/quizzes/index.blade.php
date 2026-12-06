@@ -1,6 +1,6 @@
-{{-- FR-A11, EC-08, AB-12 --}}
+{{-- FR-A11, AC-59, EC-08, AB-12 --}}
 @component('layouts.admin', ['title' => 'Kelola Kuis Unit'])
-    <section class="space-y-6">
+    <section class="space-y-6" data-question-bank data-storage-key="sinau-unit-quiz-import-{{ $unit->id }}" data-clear-import="{{ $clearImportedQuestions ? 'true' : 'false' }}">
         <div>
             <a href="{{ route('admin.modules.units.index', $module) }}" class="text-sm font-semibold text-maroon-800 hover:text-maroon-900">&larr; Kembali ke unit</a>
             <h1 class="mt-3 text-2xl font-bold text-slate-900">Kuis Unit: {{ $unit->title }}</h1>
@@ -19,8 +19,46 @@
                 <h2 class="text-lg font-bold text-slate-900">Daftar soal kuis</h2>
                 <p class="mt-1 text-sm text-slate-600">{{ $quizzes->count() }} soal saat ini.</p>
             </div>
-            <a href="{{ route('admin.units.quizzes.create', $unit) }}" class="inline-flex justify-center rounded-xl bg-maroon-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-maroon-900">Tambah Soal</a>
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" data-open-question-modal class="rounded-xl bg-maroon-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-maroon-900">Tambah kartu soal</button>
+                <label for="question_csv" class="cursor-pointer rounded-xl border border-maroon-200 bg-white px-4 py-2.5 text-sm font-semibold text-maroon-800 hover:bg-maroon-50">Pilih file CSV</label>
+                <input id="question_csv" data-question-csv data-import-url="{{ route('admin.units.quizzes.import', $unit) }}" data-storage-key="sinau-unit-quiz-import-{{ $unit->id }}" type="file" accept=".csv,text/csv" class="sr-only">
+                <button type="button" data-download-csv-template class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Template CSV</button>
+                <a href="{{ route('admin.units.quizzes.create', $unit) }}" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Tambah satu soal</a>
+            </div>
         </div>
+        <p data-question-import-message role="status" aria-live="polite" class="hidden rounded-lg px-3 py-2 text-sm"></p>
+
+        @if ($errors->has('questions') || collect($errors->keys())->contains(fn ($key) => str_starts_with($key, 'questions.')))
+            <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">Ada soal yang belum valid. Periksa kembali kartu soal sebelum menyimpan.</div>
+        @endif
+
+        <dialog data-question-modal aria-labelledby="unit-bulk-question-heading" class="question-entry-modal m-auto w-[min(56rem,calc(100%-2rem))] max-h-[90vh] overflow-y-auto rounded-2xl p-0 shadow-2xl backdrop:bg-slate-950/50">
+            <section class="space-y-5 p-5 sm:p-7" data-question-editor data-mode="manual" data-storage-key="sinau-unit-quiz-import-{{ $unit->id }}">
+                <div class="flex items-start justify-between gap-4">
+                    <div>
+                        <h2 id="unit-bulk-question-heading" class="text-xl font-bold text-slate-900">Tambah beberapa soal</h2>
+                        <p class="mt-1 text-sm text-slate-600">Semua kartu disimpan sekaligus ke kuis unit ini.</p>
+                    </div>
+                    <button type="button" data-close-question-modal aria-label="Tutup" class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50">&times;</button>
+                </div>
+                <form method="POST" action="{{ route('admin.units.quizzes.bulk', $unit) }}" data-question-bulk-form class="space-y-4">
+                    @csrf
+                    <input type="hidden" name="source" value="manual">
+                    <div data-question-list class="space-y-4"></div>
+                    @include('admin.questions._question-card-template')
+                    <script type="application/json" data-question-initial-input>{!! json_encode(old('questions', []), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!}</script>
+                    <script type="application/json" data-question-validation-errors>{!! json_encode($errors->getMessages(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!}</script>
+                    <div class="flex flex-col-reverse justify-between gap-3 border-t border-slate-100 pt-4 sm:flex-row">
+                        <button type="button" data-add-question class="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Tambah kartu lain</button>
+                        <div class="flex justify-end gap-2">
+                            <button type="button" data-close-question-modal class="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Batal</button>
+                            <button type="submit" class="inline-flex min-h-10 items-center justify-center rounded-xl bg-maroon-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-maroon-900">Simpan Semua Soal</button>
+                        </div>
+                    </div>
+                </form>
+            </section>
+        </dialog>
 
         <div class="glass-card overflow-hidden rounded-2xl">
             @if ($quizzes->isEmpty())
@@ -33,17 +71,23 @@
                     @foreach ($quizzes as $quiz)
                         <article class="flex flex-col justify-between gap-3 p-5 sm:flex-row">
                             <div class="min-w-0 space-y-2">
-                                <h3 class="font-semibold text-slate-900">{{ $loop->iteration }}. {{ $quiz->question_text }}</h3>
+                                <div class="flex items-start gap-2 font-semibold text-slate-900">
+                                    <span>{{ $loop->iteration }}.</span>
+                                    <div class="question-rich-text-content min-w-0">{!! $quiz->question_text_html !!}</div>
+                                </div>
                                 <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">
                                     {{ ['multiple_choice' => 'Pilihan ganda', 'checkbox' => 'Checkbox', 'true_false' => 'Benar / Salah'][$quiz->question_format ?? 'multiple_choice'] ?? 'Pilihan ganda' }}
                                 </p>
-                                <ul class="grid gap-1 text-sm text-slate-600 sm:grid-cols-2">
+                                <ul class="grid gap-1 text-sm text-slate-600">
                                     @foreach ($quiz->options as $key => $option)
                                         <li><span class="font-semibold">{{ $key }}.</span> {{ $option }}</li>
                                     @endforeach
                                 </ul>
                                 <p class="text-xs text-emerald-800">Kunci: {{ implode(', ', $quiz->answer_keys) }}</p>
-                                <p class="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600"><span class="font-semibold">Pembahasan:</span> {{ $quiz->explanation }}</p>
+                                <div class="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
+                                    <span class="font-semibold">Pembahasan:</span>
+                                    <div class="question-rich-text-content">{!! $quiz->explanation_html !!}</div>
+                                </div>
                             </div>
                             <div class="flex shrink-0 gap-2">
                                 <a href="{{ route('admin.units.quizzes.edit', [$unit, $quiz]) }}" class="h-fit rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50">Ubah</a>

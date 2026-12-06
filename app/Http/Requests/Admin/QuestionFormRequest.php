@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Rules\MaxQuestionImages;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -44,7 +45,16 @@ abstract class QuestionFormRequest extends FormRequest
         $availableKeys = is_array($options) ? array_keys($options) : [];
 
         return [
-            'question_text' => ['required', 'string'],
+            'question_text' => [
+                'required',
+                'string',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_string($value) && trim(strip_tags($value)) === '') {
+                        $fail('Teks soal wajib diisi.');
+                    }
+                },
+                new MaxQuestionImages,
+            ],
             'question_format' => ['required', 'string', Rule::in(['multiple_choice', 'checkbox', 'true_false'])],
             'options' => [
                 'required',
@@ -85,7 +95,16 @@ abstract class QuestionFormRequest extends FormRequest
                 },
             ],
             'correct_keys.*' => ['required', 'string', 'size:1', 'distinct', Rule::in($availableKeys)],
-            'explanation' => ['required', 'string'],
+            'explanation' => [
+                'required',
+                'string',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_string($value) && trim(strip_tags($value)) === '') {
+                        $fail('Pembahasan wajib diisi.');
+                    }
+                },
+                new MaxQuestionImages,
+            ],
         ];
     }
 
