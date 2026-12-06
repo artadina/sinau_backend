@@ -56,6 +56,7 @@ class DatabaseSeeder extends Seeder
             ['email' => 'learner4@sinau.test', 'name' => 'Learner Demo 4'],
         ] as $learner) {
             $consentGiven = $learner['email'] !== 'learner4@sinau.test';
+
             User::firstOrCreate(
                 ['email' => $learner['email']],
                 [
@@ -73,6 +74,7 @@ class DatabaseSeeder extends Seeder
         $this->call(DemoHistorySeeder::class);
         $this->call(EvaluationDemoSeeder::class);
         $this->call(DemoForumSeeder::class);
+
         if (app()->environment('local')) {
             $this->call(ContentGovernanceSeeder::class);
         }

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Rules\MaxQuestionImages;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -52,7 +53,16 @@ class BulkStoreTestQuestionsRequest extends FormRequest
             'source' => ['required', 'string', Rule::in(['manual', 'csv'])],
             'questions' => ['required', 'array', 'list', 'min:1'],
             'questions.*' => ['required', 'array:question_text,question_format,options,correct_key,correct_keys,explanation'],
-            'questions.*.question_text' => ['required', 'string'],
+            'questions.*.question_text' => [
+                'required',
+                'string',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_string($value) && trim(strip_tags($value)) === '') {
+                        $fail('Teks soal wajib diisi.');
+                    }
+                },
+                new MaxQuestionImages,
+            ],
             'questions.*.question_format' => ['required', 'string', Rule::in(['multiple_choice', 'checkbox', 'true_false'])],
             'questions.*.options' => [
                 'required',
@@ -119,7 +129,16 @@ class BulkStoreTestQuestionsRequest extends FormRequest
                 },
             ],
             'questions.*.correct_keys.*' => ['required', 'string', 'size:1'],
-            'questions.*.explanation' => ['required', 'string'],
+            'questions.*.explanation' => [
+                'required',
+                'string',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_string($value) && trim(strip_tags($value)) === '') {
+                        $fail('Pembahasan wajib diisi.');
+                    }
+                },
+                new MaxQuestionImages,
+            ],
         ];
 
         foreach ($this->input('questions', []) as $index => $question) {

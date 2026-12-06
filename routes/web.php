@@ -6,18 +6,24 @@ use App\Http\Controllers\Web\Admin\DashboardController;
 use App\Http\Controllers\Web\Admin\ForumController;
 use App\Http\Controllers\Web\Admin\LearnerController;
 use App\Http\Controllers\Web\Admin\ModuleController;
+use App\Http\Controllers\Web\Admin\QuestionImageController;
 use App\Http\Controllers\Web\Admin\ResultController;
 use App\Http\Controllers\Web\Admin\TestQuestionController;
 use App\Http\Controllers\Web\Admin\UnitController;
 use App\Http\Controllers\Web\Admin\UnitMaterialImageController;
 use App\Http\Controllers\Web\Admin\UnitQuizController;
+use App\Http\Controllers\Web\Auth\AdminAuthController;
+use App\Http\Controllers\Web\NotificationController;
 use App\Http\Controllers\Web\Superadmin\AdminAccountController;
 use App\Http\Controllers\Web\Superadmin\LearnerAccountController;
 use App\Http\Controllers\Web\Superadmin\ModuleReviewController;
-use App\Http\Controllers\Web\Auth\AdminAuthController;
-use App\Http\Controllers\Web\NotificationController;
 use App\Models\User;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/modules/{module}/question-images/{image}', [QuestionImageController::class, 'show'])
+    ->middleware('auth:sanctum')
+    ->where('image', '[A-Za-z0-9.-]+')
+    ->name('question-images.show');
 
 Route::redirect('/', '/login')->name('home');
 
@@ -40,7 +46,7 @@ Route::post('/logout', [AdminAuthController::class, 'destroy'])
     ->name('logout');
 
 // FR-SA03, FR-SA05: bind only active accounts of the role managed by each route.
-Route::bind('user', function (string $value, \Illuminate\Routing\Route $route): User {
+Route::bind('user', function (string $value, Illuminate\Routing\Route $route): User {
     $role = match (true) {
         str_starts_with($route->uri(), 'superadmin/admins/') => Role::Admin,
         str_starts_with($route->uri(), 'superadmin/learners/') => Role::Learner,
@@ -92,6 +98,9 @@ Route::prefix('admin')
         Route::put('/modules/{module}/question-settings', [TestQuestionController::class, 'updateSettings'])
             ->middleware(['module.owner', 'module.editable'])
             ->name('modules.questions.settings');
+        Route::post('/modules/{module}/question-images', [QuestionImageController::class, 'store'])
+            ->middleware(['module.owner', 'module.editable', 'throttle:30,1'])
+            ->name('modules.question-images.store');
         Route::get('/modules/{module}/questions/{type}', [TestQuestionController::class, 'index'])
             ->middleware('module.owner')
             ->whereIn('type', ['pre', 'post'])
@@ -146,8 +155,12 @@ Route::prefix('admin')
             ->scopeBindings()
             ->name('modules.units.destroy');
         Route::get('/units/{unit}/quizzes', [UnitQuizController::class, 'index'])->middleware('module.owner')->name('units.quizzes.index');
+        Route::get('/units/{unit}/quizzes/import', [UnitQuizController::class, 'import'])
+            ->middleware(['module.owner', 'module.editable'])->name('units.quizzes.import');
         Route::get('/units/{unit}/quizzes/create', [UnitQuizController::class, 'create'])
             ->middleware(['module.owner', 'module.editable'])->name('units.quizzes.create');
+        Route::post('/units/{unit}/quizzes/bulk', [UnitQuizController::class, 'storeBulk'])
+            ->middleware(['module.owner', 'module.editable'])->name('units.quizzes.bulk');
         Route::post('/units/{unit}/quizzes', [UnitQuizController::class, 'store'])
             ->middleware(['module.owner', 'module.editable'])->name('units.quizzes.store');
         Route::get('/units/{unit}/quizzes/{quiz}/edit', [UnitQuizController::class, 'edit'])

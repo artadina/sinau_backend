@@ -24,8 +24,8 @@
                     <p class="rounded-xl bg-maroon-50 p-4 text-sm text-maroon-900">Perubahan data tidak mengubah role atau kata sandi.</p>
                 @endif
                 <div class="flex justify-end gap-3">
-                    <a href="{{ $admin ? route('superadmin.admins.show', $admin) : route('superadmin.admins.index') }}" class="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">Batal</a>
-                    <button class="rounded-xl bg-maroon-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-maroon-900">{{ $admin ? 'Simpan perubahan' : 'Buat akun Admin' }}</button>
+                    <a href="{{ $admin ? route('superadmin.admins.show', $admin) : route('superadmin.admins.index') }}" class="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-semibold text-slate-700">Batal</a>
+                    <button class="inline-flex min-h-10 items-center justify-center rounded-xl bg-maroon-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-maroon-900">{{ $admin ? 'Simpan perubahan' : 'Buat akun Admin' }}</button>
                 </div>
             </form>
         </div>

@@ -35,8 +35,8 @@
                 <script type="application/json" data-question-initial-input>{!! json_encode(old('questions', []), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!}</script>
                 <script type="application/json" data-question-validation-errors>{!! json_encode($errors->getMessages(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!}</script>
                 <div class="flex flex-col-reverse justify-end gap-3 border-t border-slate-100 pt-4 sm:flex-row">
-                    <a href="{{ route('admin.modules.questions.index', [$module, $type]) }}" data-cancel-question-import class="rounded-xl border border-slate-300 px-4 py-2.5 text-center text-sm font-semibold text-slate-700 hover:bg-slate-50">Batal</a>
-                    <button type="submit" data-save-imported-questions class="rounded-xl bg-maroon-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-maroon-900">Simpan Soal CSV</button>
+                    <a href="{{ route('admin.modules.questions.index', [$module, $type]) }}" data-cancel-question-import class="inline-flex min-h-10 items-center justify-center rounded-xl border border-slate-300 px-4 py-2.5 text-center text-sm font-semibold text-slate-700 hover:bg-slate-50">Batal</a>
+                    <button type="submit" data-save-imported-questions class="inline-flex min-h-10 items-center justify-center rounded-xl bg-maroon-800 px-5 py-2.5 text-sm font-semibold text-white hover:bg-maroon-900">Simpan Soal CSV</button>
                 </div>
             </form>
         </section>

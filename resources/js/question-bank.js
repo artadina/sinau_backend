@@ -1,3 +1,5 @@
+import { initializeQuestionTextEditors } from './question-text-editor';
+
 const csvHeaders = [
     'question_text',
     'question_format',
@@ -25,7 +27,6 @@ function normalizeQuestionFormat(value) {
 
     return formats[format] ?? null;
 }
-
 export function parseCsv(source) {
     const text = source.replace(/^\uFEFF/, '');
     const records = [];
@@ -47,7 +48,6 @@ export function parseCsv(source) {
             }
             continue;
         }
-
         if (character === '"' && field === '') {
             quoted = true;
         } else if (character === ',') {
@@ -216,6 +216,7 @@ function initializeQuestionEditor(root, questions, validationErrors) {
         });
         card.dataset.questionIndex = String(index);
         list.append(card);
+        initializeQuestionTextEditors(card);
         syncQuestionFormat(card);
 
         // FR-A05, AC-48: set checkbox inputs before restoring multiple imported answer keys.
@@ -230,8 +231,8 @@ function initializeQuestionEditor(root, questions, validationErrors) {
         list.querySelectorAll('[data-question-card]').forEach((card, index) => {
             card.querySelector('[data-question-number]').textContent = String(index + 1);
             const previousIndex = card.dataset.questionIndex;
-            card.querySelectorAll('[name], [id], [for], [data-error-for]').forEach((element) => {
-                ['name', 'id', 'for', 'data-error-for'].forEach((attribute) => {
+            card.querySelectorAll('[name], [id], [for], [aria-labelledby], [data-error-for]').forEach((element) => {
+                ['name', 'id', 'for', 'aria-labelledby', 'data-error-for'].forEach((attribute) => {
                     const value = element.getAttribute(attribute);
                     if (!value) return;
                     const updated = value
@@ -444,3 +445,4 @@ export function initializeQuestionFormatForms() {
         });
     });
 }
+

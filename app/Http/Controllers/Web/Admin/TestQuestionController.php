@@ -9,21 +9,30 @@ use App\Http\Requests\Admin\UpdateQuestionSettingsRequest;
 use App\Http\Requests\Admin\UpdateTestQuestionRequest;
 use App\Models\Module;
 use App\Models\TestQuestion;
+use App\Services\QuestionHtmlSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 
 class TestQuestionController extends Controller
 {
+    public function __construct(private readonly QuestionHtmlSanitizer $questionHtmlSanitizer) {}
+
     // FR-A05, AB-12
     public function index(Module $module, string $type): View
     {
         $this->ensureValidType($type);
 
+        $questions = $module->testQuestions()->where('type', $type)->orderBy('id')->get();
+        foreach ($questions as $question) {
+            $question->setAttribute('question_text_html', $this->questionHtmlSanitizer->sanitize($question->question_text, $module));
+            $question->setAttribute('explanation_html', $this->questionHtmlSanitizer->sanitize($question->explanation, $module));
+        }
+
         return view('admin.questions.index', [
             'module' => $module,
             'type' => $type,
-            'questions' => $module->testQuestions()->where('type', $type)->orderBy('id')->get(),
+            'questions' => $questions,
             'preCount' => $module->testQuestions()->where('type', 'pre')->count(),
             'postCount' => $module->testQuestions()->where('type', 'post')->count(),
             'clearImportedQuestions' => session('question-imported', false),
@@ -60,6 +69,7 @@ class TestQuestionController extends Controller
         $this->ensureValidType($type);
         $data = $request->validated();
         unset($data['type']);
+        $data = $this->sanitizeQuestionText($data, $module);
         $data['correct_key'] = $data['correct_keys'][0];
         $module->testQuestions()->create($data + ['type' => $type]);
 
@@ -77,6 +87,10 @@ class TestQuestionController extends Controller
         $validated = $request->validated();
         $questions = $validated['questions'];
         $source = $validated['source'];
+        $questions = array_map(
+            fn (array $question): array => $this->sanitizeQuestionText($question, $module),
+            $questions,
+        );
 
         DB::transaction(function () use ($module, $type, $questions): void {
             foreach ($questions as $question) {
@@ -108,6 +122,7 @@ class TestQuestionController extends Controller
         $this->assertQuestionType($type, $question);
         $data = $request->validated();
         unset($data['type']);
+        $data = $this->sanitizeQuestionText($data, $module);
         $data['correct_key'] = $data['correct_keys'][0];
         $question->update($data);
 
@@ -168,5 +183,14 @@ class TestQuestionController extends Controller
     {
         $this->ensureValidType($type);
         abort_unless($question->type === $type, 404);
+    }
+
+    private function sanitizeQuestionText(array $data, Module $module): array
+    {
+        foreach (['question_text', 'explanation'] as $field) {
+            $data[$field] = $this->questionHtmlSanitizer->sanitize($data[$field], $module);
+        }
+
+        return $data;
     }
 }
