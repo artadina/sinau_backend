@@ -53,6 +53,12 @@ Route::middleware(['auth:sanctum', 'role:'.Role::Learner->value, 'learner.consen
         ->name('api.tests.info');
     Route::post('/modules/{module}/tests/{type}/start', [LearnerEvaluationController::class, 'startTest'])
         ->name('api.tests.start');
+    Route::get('/modules/{module}/pre-test', [LearnerEvaluationController::class, 'testInfo'])
+        ->defaults('type', 'pre')
+        ->name('api.pre-test.info');
+    Route::post('/modules/{module}/pre-test/attempts', [LearnerEvaluationController::class, 'startTest'])
+        ->defaults('type', 'pre')
+        ->name('api.pre-test.attempts.store');
     Route::put('/test-attempts/{attempt}/answers', [LearnerEvaluationController::class, 'saveAnswers'])
         ->name('api.test-attempts.answers');
     Route::post('/test-attempts/{attempt}/finish', [LearnerEvaluationController::class, 'finishTest'])

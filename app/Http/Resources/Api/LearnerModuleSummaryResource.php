@@ -4,7 +4,6 @@ namespace App\Http\Resources\Api;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Illuminate\Support\Facades\Storage;
 
 class LearnerModuleSummaryResource extends JsonResource
 {
@@ -17,7 +16,7 @@ class LearnerModuleSummaryResource extends JsonResource
             'description' => $this->description,
             'cover' => $this->cover_image === null
                 ? null
-                : Storage::disk('public')->url($this->cover_image),
+                : '/storage/'.ltrim($this->cover_image, '/'),
             'active_unit_count' => (int) $this->active_unit_count,
             'estimated_duration' => (int) ($this->estimated_duration ?? 0),
             'progress_percentage' => (int) $this->progress_percentage,

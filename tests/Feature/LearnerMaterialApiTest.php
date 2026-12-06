@@ -45,6 +45,25 @@ class LearnerMaterialApiTest extends TestCase
             ->assertJsonPath('data.0.progress_percentage', 50);
     }
 
+    // FR-L08, AC-14: cover paths stay relative so mobile resolves them against its API host.
+    public function test_module_cover_is_returned_as_a_host_independent_storage_path(): void
+    {
+        Storage::fake('public');
+        $learner = $this->learner();
+        $module = $this->module();
+        $module->update(['cover_image' => 'modules/covers/supply-chain.jpg']);
+        Storage::disk('public')->put($module->cover_image, 'cover image');
+
+        $this->withToken($this->token($learner))->getJson('/api/modules')
+            ->assertOk()
+            ->assertJsonPath('data.0.cover', '/storage/modules/covers/supply-chain.jpg')
+            ->assertJsonMissing([
+                'cover' => 'http://localhost/storage/modules/covers/supply-chain.jpg',
+            ]);
+
+        Storage::disk('public')->assertExists($module->cover_image);
+    }
+
     // AB-11, FR-S02: all material endpoints require consent and a Learner token.
     public function test_material_api_requires_consent_and_rejects_non_learner_tokens(): void
     {
