@@ -19,6 +19,23 @@
                 <a href="{{ route('admin.modules.index') }}" class="text-sm font-semibold text-maroon-800">&larr; Kelola Modul</a>
                 <h1 class="mt-3 text-2xl font-bold text-slate-900">{{ $module->title }}</h1>
                 <p class="mt-1 text-sm text-slate-600">{{ $statusLabels[$module->status] ?? $module->status }}</p>
+                <div class="mt-3 text-sm text-slate-700">
+                    <span class="font-semibold">Periode aktif:</span>
+                    @if ($module->activePeriodLabel())
+                        <span>{{ $module->activePeriodLabel() }}</span>
+                        <span @class([
+                            'ml-2 inline-flex rounded-full px-2 py-0.5 text-xs font-semibold',
+                            'bg-sky-50 text-sky-800' => $module->activePeriodStatus() === 'Terjadwal',
+                            'bg-emerald-50 text-emerald-800' => $module->activePeriodStatus() === 'Aktif',
+                            'bg-slate-100 text-slate-700' => $module->activePeriodStatus() === 'Berakhir',
+                        ])>{{ $module->activePeriodStatus() }}</span>
+                        @if ($pendingExtension)
+                            <span class="mt-1 block text-xs font-medium text-amber-800">Perpanjangan diajukan</span>
+                        @endif
+                    @else
+                        <span>-</span>
+                    @endif
+                </div>
             </div>
             <div class="flex flex-wrap gap-2">
                 @if ($editable)

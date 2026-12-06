@@ -313,8 +313,7 @@ Quality Gate berikut dijalankan di server saat Admin mengajukan modul; kegagalan
 | PS-01 | Judul 10–150 karakter dan unik secara global, kecuali pada keluarga versi modul yang sama. |
 | PS-02 | Deskripsi minimal 100 karakter. |
 | PS-03 | Tujuan belajar 2–5 poin, satu poin per baris. |
-| PS-04 | Kategori/topik wajib diisi; target peserta berupa teks bebas. |
-| PS-05 | Tingkat kesulitan harus Dasar atau Menengah. |
+| PS-04 | Tingkat kesulitan harus Dasar atau Menengah. |
 | PS-06 | Gambar sampul wajib ada dan tersedia. |
 | PS-07 | Modul memiliki 3–10 unit. |
 | PS-08 | Setiap unit memiliki judul, urutan tanpa celah, video, dan bacaan. |
@@ -325,7 +324,7 @@ Quality Gate berikut dijalankan di server saat Admin mengajukan modul; kegagalan
 | PS-13 | Tiap unit memiliki 3–5 soal kuis. |
 | PS-14 | Bank soal Pre-test dan Post-test masing-masing minimal 10 soal. |
 | PS-15 | Setiap soal memiliki pembahasan. |
-| PS-16 | Setiap soal memiliki minimal 3 opsi dan kunci jawaban yang ada dalam opsi. |
+| PS-16 | Setiap soal memiliki minimal 2 opsi dan kunci jawaban yang ada dalam opsi; pilihan ganda memiliki tepat satu kunci jawaban. |
 | PS-17 | Soal yang dinormalisasi tidak boleh duplikat dalam satu modul. |
 | PS-18 | Tanggal mulai dan akhir periode aktif wajib diisi. |
 | PS-19 | Periode aktif 30 hari hingga 12 bulan. |
@@ -415,7 +414,7 @@ Quality Gate berikut dijalankan di server saat Admin mengajukan modul; kegagalan
 | modul.title | Wajib; 10–150 karakter saat diajukan dan unik global selain dalam keluarga versi yang sama |
 | modul.description | Opsional pada draft; 100–255 karakter saat diajukan |
 | modul.cover_image | Opsional pada draft; wajib tersedia saat diajukan, gambar jpg atau png, maksimal 2 MB |
-| modul.category, target_audience, difficulty | Kategori dan target peserta wajib diisi (teks bebas); tingkat kesulitan wajib Dasar atau Menengah saat diajukan |
+| modul.difficulty | Tingkat kesulitan wajib Dasar atau Menengah saat diajukan |
 | modul.active_from, active_until | Wajib saat diajukan; periode 30 hari sampai 12 bulan; tanggal mulai tidak sebelum tanggal persetujuan |
 | modul.status | Backend mengelola draft, submitted, revision_required, approved, published, dan archived; Admin mengajukan review dan tidak mengubah status publikasi langsung |
 | pre dan post jumlah soal | Bilangan bulat minimal 1 dan tidak melebihi jumlah soal pada bank |
@@ -531,7 +530,7 @@ Catatan berikut berasal dari audit awal terhadap ERD. Keputusan final sudah dite
 | Login panel, lupa password | Ya | Ya | Email, password, lupa password lewat email |
 | Ganti password sementara | Ya | Tidak | Form password baru, wajib pada login pertama |
 | Dashboard ringkas | Ya | Tidak | Kartu angka, rata-rata pre vs post per modul, pintasan |
-| Kelola modul | Ya | Tidak | Tabel modul, form, terbit atau draft, hapus |
+| Kelola modul | Ya | Tidak | Tabel modul, form, rentang dan status periode aktif, terbit atau draft, hapus |
 | Kelola unit dan kuis unit | Ya | Tidak | Daftar unit dengan urutan, form unit, pratinjau, kuis 3–5 soal |
 | Kelola bank soal | Ya | Tidak | Per modul dibagi pre dan post, form soal, jumlah soal diambil, acak |
 | Forum dan laporan | Ya | Tidak | Daftar topik, balas, notifikasi laporan, hapus atau tandai selesai |
@@ -539,6 +538,8 @@ Catatan berikut berasal dari audit awal terhadap ERD. Keputusan final sudah dite
 | Rekap hasil | Ya | Tidak | Tabel skor dan progres, filter modul atau periode, Ekspor CSV |
 | Kelola akun Admin | Tidak | Ya | Tabel, tambah (password sementara), edit, hapus, ubah role |
 | Kelola akun Learner | Tidak | Ya | Tabel, cari, edit, hapus, ubah role |
+| Kelola modul (review) | Tidak | Ya | Kelompok sidebar di bawah Kelola Akun, antrean review, daftar modul, dan keputusan governance |
+| Notifikasi panel | Ya | Ya | Ikon lonceng di topbar, jumlah belum dibaca, dropdown notifikasi terbaru, tandai semua terbaca |
 
 ## 9. Alur Utama dan Kasus Pengecualian
 

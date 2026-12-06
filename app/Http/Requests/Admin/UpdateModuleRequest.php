@@ -18,8 +18,6 @@ class UpdateModuleRequest extends StoreModuleRequest
             'description' => ['nullable', 'string', 'max:255'],
             'cover_image' => ['nullable', 'image', 'mimes:jpg,jpeg,png', 'max:2048'],
             'learning_objectives' => ['prohibited'],
-            'category' => ['prohibited'],
-            'target_audience' => ['prohibited'],
             'difficulty' => ['prohibited'],
             'active_from' => ['prohibited'],
             'active_until' => ['prohibited'],

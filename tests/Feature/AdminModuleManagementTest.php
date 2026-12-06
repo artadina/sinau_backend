@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -48,7 +49,97 @@ class AdminModuleManagementTest extends TestCase
             ->assertSee($coverUrl, false)
             ->assertSee('Judul modul')
             ->assertSee('Opsional')
+            ->assertSee('Tingkat kesulitan')
+            ->assertDontSee('Kategori/topik')
+            ->assertDontSee('Target peserta')
             ->assertSee('text-rose-600', false);
+    }
+
+    // FR-A02: retired module metadata columns are removed and legacy request fields are ignored.
+    public function test_module_category_and_target_audience_are_removed(): void
+    {
+        $admin = $this->admin();
+
+        $this->assertFalse(Schema::hasColumn('modules', 'category'));
+        $this->assertFalse(Schema::hasColumn('modules', 'target_audience'));
+
+        $this->actingAs($admin)
+            ->post(route('admin.modules.store'), [
+                'title' => 'Modul tanpa metadata lama',
+                'category' => 'Kategori lama',
+                'target_audience' => 'Target lama',
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('modules', ['title' => 'Modul tanpa metadata lama']);
+    }
+
+    // FR-A02, PS-21: approved modules show Indonesian dates and their effective period state.
+    public function test_module_list_and_detail_show_approved_active_periods(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-06 12:00:00'));
+        $admin = $this->admin();
+        $scheduled = $this->module($admin, [
+            'status' => 'approved',
+            'active_from' => '2026-12-06',
+            'active_until' => '2027-03-06',
+        ]);
+        $active = $this->module($admin, [
+            'status' => 'published',
+            'active_from' => '2026-12-05',
+            'active_until' => '2027-01-20',
+        ]);
+        $archived = $this->module($admin, [
+            'status' => 'archived',
+            'active_from' => '2026-12-06',
+            'active_until' => '2027-03-06',
+        ]);
+        $expired = $this->module($admin, [
+            'status' => 'published',
+            'active_from' => '2026-11-01',
+            'active_until' => '2026-12-05',
+        ]);
+        $draft = $this->module($admin, ['status' => 'draft']);
+        $active->extensionRequests()->create([
+            'requested_by' => $admin->id,
+            'previous_active_until' => '2027-01-20',
+            'requested_active_until' => '2027-02-20',
+            'reason' => 'Masa tayang perlu diperpanjang.',
+        ]);
+
+        $listResponse = $this->actingAs($admin)
+            ->get(route('admin.modules.index'))
+            ->assertOk()
+            ->assertSee('Periode aktif')
+            ->assertSee('6 Des 2026 - 6 Mar 2027')
+            ->assertSee('Terjadwal')
+            ->assertSee('Aktif')
+            ->assertSee('Berakhir')
+            ->assertSee('Perpanjangan diajukan');
+        $this->assertMatchesRegularExpression('/<td[^>]*>\\s*-\\s*<\\/td>/', $listResponse->getContent());
+        $this->assertStringContainsString('5 Des 2026 - 20 Jan 2027', $listResponse->getContent());
+
+        $this->get(route('admin.modules.show', $scheduled))
+            ->assertOk()
+            ->assertSee('6 Des 2026 - 6 Mar 2027')
+            ->assertSee('Terjadwal');
+        $this->assertNull($draft->activePeriodLabel());
+        $this->assertSame('Berakhir', $expired->activePeriodStatus());
+    }
+
+    // PS-04: rollback restores the removed nullable metadata columns and reapplying removes them.
+    public function test_module_metadata_migration_is_reversible(): void
+    {
+        $migration = require database_path('migrations/2026_12_06_000001_remove_module_category_and_target_audience.php');
+        $migration->down();
+
+        $this->assertTrue(Schema::hasColumn('modules', 'category'));
+        $this->assertTrue(Schema::hasColumn('modules', 'target_audience'));
+
+        $migration->up();
+
+        $this->assertFalse(Schema::hasColumn('modules', 'category'));
+        $this->assertFalse(Schema::hasColumn('modules', 'target_audience'));
     }
 
     // FR-A02, AC-42: module form validation returns field-specific Indonesian errors.

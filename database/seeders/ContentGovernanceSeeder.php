@@ -28,8 +28,6 @@ class ContentGovernanceSeeder extends Seeder
             [
                 'description' => str_repeat('Contoh deskripsi modul untuk menguji alur Content Governance. ', 3),
                 'learning_objectives' => "Memahami alur review\nMenerapkan standar publikasi",
-                'category' => 'Pengelolaan Usaha',
-                'target_audience' => 'Pemilik dan staf UMKM',
                 'difficulty' => 'Dasar',
                 'cover_image' => $coverPath,
                 'status' => 'submitted',

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\Role;
 use App\Models\Module;
 use App\Models\User;
+use App\Notifications\ModuleGovernanceNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -25,6 +26,23 @@ class ContentGovernanceTest extends TestCase
 
         $this->assertDatabaseHas('modules', ['id' => $module->id, 'status' => 'draft']);
         $this->assertDatabaseMissing('module_reviews', ['module_id' => $module->id, 'action' => 'submitted']);
+    }
+
+    // PS-16: the server Quality Gate accepts two-option questions and keeps the single answer key.
+    public function test_quality_gate_accepts_two_options_for_multiple_choice_questions(): void
+    {
+        $admin = $this->admin();
+        $module = $this->completeModule($admin);
+        $options = ['A' => 'Pilihan pertama', 'B' => 'Pilihan kedua'];
+
+        $module->testQuestions()->update(['options' => json_encode($options)]);
+        $module->units()->with('quizzes')->get()->each(
+            fn ($unit) => $unit->quizzes()->update(['options' => json_encode($options)]),
+        );
+
+        $checks = app(\App\Services\ModuleQualityGate::class)->inspect($module);
+
+        $this->assertTrue($checks['PS-16']['passed']);
     }
 
     // FR-S05, FR-SA07, PS-23–PS-30: role and ownership checks are enforced by server routes.
@@ -61,6 +79,25 @@ class ContentGovernanceTest extends TestCase
         $this->put("/admin/modules/{$module->id}/units/1", [])->assertForbidden();
     }
 
+    // FR-SA07: module review remains under Kelola Modul below the account navigation section.
+    public function test_superadmin_module_menu_is_grouped_after_account_menu(): void
+    {
+        $response = $this->actingAs($this->superadmin())
+        ->get(route('superadmin.modules.index'))
+        ->assertOk()
+        ->assertSee('Kelola Akun')
+        ->assertSee('Kelola Modul')
+        ->assertSee('Antrean modul')
+        ->assertSee('Antrean review');
+
+        $content = $response->getContent();
+        $accountSection = strpos($content, '>Kelola Akun</p>');
+        $moduleSection = strpos($content, '>Kelola Modul</p>');
+        $moduleQueue = strpos($content, '>Antrean modul</span>');
+        $this->assertLessThan($moduleSection, $accountSection);
+        $this->assertLessThan($moduleQueue, $moduleSection);
+    }
+
     // PS-01–PS-22, PS-29: accepted copyright ownership and valid standards create a review record.
     public function test_valid_module_submission_is_locked_and_notifies_superadmins(): void
     {
@@ -84,6 +121,43 @@ class ContentGovernanceTest extends TestCase
             'type' => \App\Notifications\ModuleGovernanceNotification::class,
         ]);
         $this->post(route('admin.modules.units.store', $module), [])->assertForbidden();
+    }
+
+    // PS-29: dropdown actions mark a notification read and bulk-read stays recipient-scoped.
+    public function test_notification_dropdown_and_read_all_are_recipient_scoped(): void
+    {
+        $admin = $this->admin();
+        $otherAdmin = $this->admin();
+        $superadmin = $this->superadmin();
+        $module = $this->completeModule($admin);
+        $notification = new ModuleGovernanceNotification('approved', 'Modul disetujui.', $module->id);
+        $admin->notify($notification);
+        $adminNotification = $admin->notifications()->latest()->firstOrFail();
+        $otherAdmin->notify(new ModuleGovernanceNotification('submitted', 'Modul diajukan.', $module->id));
+        $superadmin->notify(new ModuleGovernanceNotification('submitted', 'Pengajuan masuk.', $module->id));
+
+        $this->actingAs($admin)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSee('Buka notifikasi')
+            ->assertSee('Tandai semua terbaca')
+            ->assertSee('Modul disetujui.');
+
+        $this->post(route('admin.notifications.read', $adminNotification->id))
+            ->assertRedirect(route('admin.modules.show', $module));
+        $this->assertDatabaseHas('notifications', [
+            'id' => $adminNotification->id,
+            'notifiable_id' => $admin->id,
+        ]);
+        $this->assertNotNull($admin->notifications()->findOrFail($adminNotification->id)->read_at);
+
+        $admin->notify(new ModuleGovernanceNotification('extension', 'Perpanjangan diproses.', $module->id));
+        $adminUnread = $admin->unreadNotifications()->latest()->firstOrFail();
+        $this->post(route('admin.notifications.read-all'))
+            ->assertSessionHas('status', 'Semua notifikasi ditandai sudah dibaca.');
+
+        $this->assertNotNull($admin->notifications()->findOrFail($adminUnread->id)->read_at);
+        $this->assertSame(1, $superadmin->unreadNotifications()->count());
     }
 
     // PS-23–PS-29: Superadmin approval is auditable and not exposed through Admin routes.
@@ -385,8 +459,6 @@ class ContentGovernanceTest extends TestCase
             'title' => 'Modul Governance Sinau',
             'description' => str_repeat('Deskripsi modul untuk pembelajaran UMKM. ', 4),
             'learning_objectives' => "Memahami materi dasar\nMenerapkan materi pada usaha",
-            'category' => 'Supply Chain',
-            'target_audience' => 'Pemilik dan staf UMKM',
             'difficulty' => 'Dasar',
             'cover_image' => 'modules/covers/governance.jpg',
             'status' => 'draft',

@@ -35,12 +35,7 @@
                     @error('learning_objectives')<p class="mt-1.5 text-sm text-rose-700">{{ $message }}</p>@enderror
                 </div>
 
-                <div class="grid gap-5 sm:grid-cols-2">
-                    <div>
-                        <label for="category" class="mb-1.5 block text-sm font-semibold text-slate-800">Kategori/topik</label>
-                        <input id="category" name="category" maxlength="100" value="{{ old('category', $module->category) }}" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm">
-                        @error('category')<p class="mt-1.5 text-sm text-rose-700">{{ $message }}</p>@enderror
-                    </div>
+                <div>
                     <div>
                         <label for="difficulty" class="mb-1.5 block text-sm font-semibold text-slate-800">Tingkat kesulitan</label>
                         <select id="difficulty" name="difficulty" class="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm">
@@ -51,12 +46,6 @@
                         </select>
                         @error('difficulty')<p class="mt-1.5 text-sm text-rose-700">{{ $message }}</p>@enderror
                     </div>
-                </div>
-
-                <div>
-                    <label for="target_audience" class="mb-1.5 block text-sm font-semibold text-slate-800">Target peserta</label>
-                    <textarea id="target_audience" name="target_audience" rows="2" maxlength="1000" class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm">{{ old('target_audience', $module->target_audience) }}</textarea>
-                    @error('target_audience')<p class="mt-1.5 text-sm text-rose-700">{{ $message }}</p>@enderror
                 </div>
             @endunless
 

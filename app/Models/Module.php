@@ -16,8 +16,6 @@ class Module extends Model
         'description',
         'cover_image',
         'learning_objectives',
-        'category',
-        'target_audience',
         'difficulty',
         'status',
         'created_by',
@@ -51,6 +49,39 @@ class Module extends Model
         return $query->where('status', 'published')
             ->whereDate('active_from', '<=', today())
             ->whereDate('active_until', '>=', today());
+    }
+
+    // FR-A02, PS-21: share the approved active-period display across Admin module views.
+    public function activePeriodLabel(): ?string
+    {
+        if (! in_array($this->status, ['approved', 'published', 'archived'], true)
+            || $this->active_from === null
+            || $this->active_until === null) {
+            return null;
+        }
+
+        $fromFormat = $this->active_from->year === $this->active_until->year ? 'j M' : 'j M Y';
+
+        return $this->active_from->locale('id')->translatedFormat($fromFormat)
+            .' - '.$this->active_until->locale('id')->translatedFormat('j M Y');
+    }
+
+    // FR-A02, PS-21: describe the effective state of an approved active period.
+    public function activePeriodStatus(): ?string
+    {
+        if ($this->activePeriodLabel() === null) {
+            return null;
+        }
+
+        if ($this->status === 'archived' || $this->active_until->isBefore(today())) {
+            return 'Berakhir';
+        }
+
+        if ($this->status === 'approved' || $this->active_from->isAfter(today())) {
+            return 'Terjadwal';
+        }
+
+        return 'Aktif';
     }
 
     // FR-A03, PS-30

@@ -39,13 +39,8 @@ class ModuleQualityGate
             'Tujuan belajar harus berisi 2 sampai 5 poin, satu poin per baris.',
         );
         $checks['PS-04'] = $this->check(
-            filled($module->category),
-            'Kategori/topik wajib dipilih atau diisi.',
-        );
-        $checks['PS-05'] = $this->check(
-            filled($module->target_audience)
-                && in_array($module->difficulty, ['Dasar', 'Menengah'], true),
-            'Target peserta wajib diisi dan tingkat kesulitan harus Dasar atau Menengah.',
+            in_array($module->difficulty, ['Dasar', 'Menengah'], true),
+            'Tingkat kesulitan harus Dasar atau Menengah.',
         );
         $checks['PS-06'] = $this->check(
             filled($module->cover_image) && Storage::disk('public')->exists($module->cover_image),
@@ -132,13 +127,20 @@ class ModuleQualityGate
         );
         $optionsValid = $allQuestions->every(
             fn ($question): bool => is_array($question->options)
-                && count($question->options) >= 3
+                && count($question->options) >= config('content.minimum_question_options')
                 && is_string($question->correct_key)
-                && array_key_exists($question->correct_key, $question->options),
+                && array_key_exists($question->correct_key, $question->options)
+                && collect($question->answer_keys)->isNotEmpty()
+                && collect($question->answer_keys)->every(
+                    fn ($answerKey): bool => is_string($answerKey)
+                        && array_key_exists($answerKey, $question->options),
+                )
+                && ($question->question_format !== 'multiple_choice' || count($question->answer_keys) === 1),
         );
         $checks['PS-16'] = $this->check(
             $optionsValid,
-            'Setiap soal harus memiliki minimal 3 opsi dan tepat satu kunci jawaban.',
+            'Setiap soal harus memiliki minimal '.config('content.minimum_question_options')
+                .' opsi; soal pilihan ganda harus memiliki tepat satu kunci jawaban.',
         );
         $normalizedQuestions = $allQuestions
             ->map(fn ($question): string => Str::of(strip_tags((string) $question->question_text))

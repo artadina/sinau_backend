@@ -62,8 +62,6 @@ erDiagram
         SMALLINT post_question_count "NULL"
         BOOL shuffle_questions "NULL"
         BIGINT created_by FK
-        VARCHAR category "NULL"
-        TEXT target_audience "NULL"
         VARCHAR difficulty "NULL"
         DATE active_from "NULL"
         DATE active_until "NULL"
@@ -208,7 +206,7 @@ erDiagram
     }
 ```
 
-Keterangan: PK = Primary Key; FK = Foreign Key; UK = Unique Key. Satu baris `users` mewakili Learner, Admin, atau Superadmin. Batas kuis unit ditetapkan 3–5 soal per unit.
+Keterangan: PK = Primary Key; FK = Foreign Key; UK = Unique Key. Satu baris `users` mewakili Learner, Admin, atau Superadmin. Soal memiliki minimal dua opsi; batas kuis unit tetap 3–5 soal per unit.
 
 ### 1.1 Penjelasan ERD
 

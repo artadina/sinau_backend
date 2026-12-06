@@ -251,7 +251,7 @@ Keputusan berikut menyelaraskan aturan publikasi dan alur Content Governance yan
 
 - **Peran konten:** Admin hanya mengelola modul yang dibuatnya. Superadmin boleh membaca daftar/detail/pratinjau dan mengambil keputusan workflow, tetapi tidak boleh menulis isi modul, melihat forum, rekap, `test_attempts`, atau skor.
 - **Alur status:** `draft` → `submitted` → `approved` atau `revision_required` → `published` sesuai periode. Admin mengajukan review setelah Quality Gate lolos; submission mengunci konten sampai diminta revisi. Modul published yang disetujui untuk masa depan berstatus `approved` sampai scheduler menerbitkannya. Takedown langsung mengarsipkan dan menutup akses Learner.
-- **Batas Quality Gate:** angka pada Standar Publikasi Modul yang telah dikonfirmasi dipakai sebagai batas tetap, bukan sekadar saran. Kategori dan target peserta tetap bebas diisi; tingkat kesulitan hanya `Dasar` atau `Menengah`.
+- **Metadata modul dan opsi soal:** kategori/topik serta target peserta tidak lagi menjadi field modul. Tingkat kesulitan tetap `Dasar` atau `Menengah`; setiap soal memiliki minimal dua opsi, dan pilihan ganda tepat satu kunci jawaban.
 - **PS-10:** periksa format URL video dan YouTube yang didukung tanpa melakukan request jaringan ke URL masukan.
 - **PS-22:** permintaan perpanjangan memerlukan keputusan Superadmin; pending tidak memperpanjang periode. Periode maksimum tetap 12 bulan, dan tidak ada masa tenggang. Jika tanggal akhir tercapai sebelum keputusan, modul diarsipkan dan permintaan ditolak.
 - **PS-23–PS-26:** checklist manual Superadmin memeriksa akurasi/relevansi/keterpahaman, keamanan isi, hak cipta, serta privasi pihak ketiga.
