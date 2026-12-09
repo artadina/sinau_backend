@@ -45,6 +45,21 @@ class ContentGovernanceTest extends TestCase
         $this->assertTrue($checks['PS-16']['passed']);
     }
 
+    // PS-17: identical normalized questions across pre/post banks are no longer a gate failure.
+    public function test_quality_gate_allows_matching_pretest_and_posttest_questions(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-07 12:00:00'));
+        $module = $this->completeModule($this->admin());
+        $pre = $module->testQuestions()->where('type', 'pre')->firstOrFail();
+        $post = $module->testQuestions()->where('type', 'post')->firstOrFail();
+        $post->update(['question_text' => $pre->question_text]);
+
+        $checks = app(\App\Services\ModuleQualityGate::class)->inspect($module);
+
+        $this->assertArrayNotHasKey('PS-17', $checks);
+        $this->assertSame([], app(\App\Services\ModuleQualityGate::class)->failed($checks));
+    }
+
     // FR-S05, FR-SA07, PS-23–PS-30: role and ownership checks are enforced by server routes.
     public function test_module_content_access_is_role_and_owner_restricted(): void
     {
@@ -191,6 +206,241 @@ class ContentGovernanceTest extends TestCase
         $this->assertDatabaseHas('modules', ['id' => $module->id, 'status' => 'archived']);
         $this->assertSame(0, Module::published()->whereKey($module->id)->count());
         $this->assertDatabaseHas('module_reviews', ['module_id' => $module->id, 'action' => 'takedown']);
+    }
+
+    // PS-20: viable late submissions publish today while preserving their original end date.
+    public function test_superadmin_approves_a_late_submission_by_shifting_its_start_date(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-06 12:00:00'));
+        $admin = $this->admin();
+        $superadmin = $this->superadmin();
+        $module = $this->completeModule($admin, [
+            'active_from' => '2026-12-06',
+            'active_until' => '2027-01-20',
+        ]);
+        $oldEnd = $module->active_until->toDateString();
+        $this->submit($admin, $module);
+
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-07 12:00:00'));
+        $this->actingAs($superadmin)
+            ->get(route('superadmin.modules.show', $module))
+            ->assertOk()
+            ->assertSee('Jika disetujui, modul akan tayang hari ini');
+
+        $this->post(route('superadmin.modules.approve', $module), [
+            'policy_checks' => [
+                'accurate' => '1',
+                'safe' => '1',
+                'copyright' => '1',
+                'privacy' => '1',
+            ],
+        ])->assertRedirect(route('superadmin.modules.show', $module))
+            ->assertSessionHas('status', 'Modul berhasil disetujui dan tanggal tayangnya diubah menjadi hari ini.');
+
+        $this->assertSame('published', $module->fresh()->status);
+        $this->assertSame('2026-12-07', $module->fresh()->active_from->toDateString());
+        $this->assertSame($oldEnd, $module->fresh()->active_until->toDateString());
+        $this->assertDatabaseHas('module_reviews', [
+            'module_id' => $module->id,
+            'action' => 'publication_date_adjusted',
+            'metadata->old_active_from' => '2026-12-06',
+            'metadata->new_active_from' => '2026-12-07',
+        ]);
+        $notification = $admin->notifications()->latest()->firstOrFail();
+        $this->assertSame('publication_date_adjusted', $notification->data['event']);
+        $this->assertStringContainsString('6 Des 2026 menjadi 7 Des 2026', $notification->data['message']);
+    }
+
+    // PS-19, PS-20: late approvals with under 30 days remaining are returned with the required revision note.
+    public function test_superadmin_must_request_revision_when_late_period_has_less_than_thirty_days(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-06 12:00:00'));
+        $admin = $this->admin();
+        $superadmin = $this->superadmin();
+        $module = $this->completeModule($admin, [
+            'active_from' => '2026-12-07',
+            'active_until' => '2027-01-06',
+        ]);
+        $this->submit($admin, $module);
+
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-08 12:00:00'));
+        $this->actingAs($superadmin)
+            ->get(route('superadmin.modules.show', $module))
+            ->assertOk()
+            ->assertSee('sisa periode aktif kurang dari 30 hari')
+            ->assertSee('disabled', false)
+            ->assertSee('Periode aktif perlu diperbarui karena tanggal mulai sudah terlewat.');
+
+        $this->post(route('superadmin.modules.approve', $module), [
+            'policy_checks' => [
+                'accurate' => '1',
+                'safe' => '1',
+                'copyright' => '1',
+                'privacy' => '1',
+            ],
+        ])->assertRedirect(route('superadmin.modules.show', $module));
+
+        $this->assertSame('revision_required', $module->fresh()->status);
+        $review = $module->reviews()->where('action', 'revision_requested')->firstOrFail();
+        $this->assertSame('Periode aktif perlu diperbarui karena tanggal mulai sudah terlewat.', $review->notes);
+        $this->assertTrue($review->metadata['automatic']);
+        $notification = $admin->notifications()->firstOrFail();
+        $this->assertSame('revision_required', $notification->data['event']);
+        $this->assertStringContainsString($review->notes, $notification->data['message']);
+    }
+
+    // PS-19, PS-20: expired active_until also forces a revision instead of shifting the start date.
+    public function test_superadmin_must_request_revision_when_late_period_has_expired(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-06 12:00:00'));
+        $admin = $this->admin();
+        $superadmin = $this->superadmin();
+        $module = $this->completeModule($admin, [
+            'active_from' => '2026-12-07',
+            'active_until' => '2027-01-06',
+        ]);
+        $this->submit($admin, $module);
+
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2027-01-07 12:00:00'));
+        $this->actingAs($superadmin)
+            ->post(route('superadmin.modules.approve', $module), [
+                'policy_checks' => [
+                    'accurate' => '1',
+                    'safe' => '1',
+                    'copyright' => '1',
+                    'privacy' => '1',
+                ],
+            ])->assertRedirect(route('superadmin.modules.show', $module));
+
+        $this->assertSame('revision_required', $module->fresh()->status);
+        $this->assertDatabaseHas('module_reviews', [
+            'module_id' => $module->id,
+            'action' => 'revision_requested',
+            'notes' => 'Periode aktif perlu diperbarui karena tanggal mulai sudah terlewat.',
+        ]);
+        $this->assertSame('2026-12-07', $module->fresh()->active_from->toDateString());
+    }
+
+    // PS-27: the queue groups and stably orders urgency using Jakarta calendar dates.
+    public function test_review_queue_orders_late_today_and_upcoming_dates_and_filters_them(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-06 18:30:00', 'UTC'));
+        $admin = $this->admin();
+        $modules = [
+            $this->completeModule($admin, [
+                'title' => 'Antrean terlambat lama',
+                'active_from' => '2026-12-03',
+                'active_until' => '2027-01-02',
+                'status' => 'submitted',
+                'submitted_at' => '2026-12-06 12:00:00',
+            ]),
+            $this->completeModule($admin, [
+                'title' => 'Antrean terlambat dekat',
+                'active_from' => '2026-12-06',
+                'active_until' => '2027-01-05',
+                'status' => 'submitted',
+                'submitted_at' => '2026-12-06 13:00:00',
+            ]),
+            $this->completeModule($admin, [
+                'title' => 'Antrean tayang WIB hari ini',
+                'active_from' => '2026-12-07',
+                'active_until' => '2027-01-06',
+                'status' => 'submitted',
+                'submitted_at' => '2026-12-06 11:00:00',
+            ]),
+            $this->completeModule($admin, [
+                'title' => 'Antrean tayang besok',
+                'active_from' => '2026-12-08',
+                'active_until' => '2027-01-07',
+                'status' => 'submitted',
+                'submitted_at' => '2026-12-06 10:00:00',
+            ]),
+            $this->completeModule($admin, [
+                'title' => 'Antrean tayang mendatang',
+                'active_from' => '2026-12-10',
+                'active_until' => '2027-01-09',
+                'status' => 'submitted',
+                'submitted_at' => '2026-12-06 09:00:00',
+            ]),
+        ];
+        $modules[0]->update(['submitted_at' => '2026-12-01 09:00:00']);
+        $source = $this->completeModule($admin, ['status' => 'archived']);
+        $modules[1]->update(['revision_of_id' => $source->id]);
+
+        $response = $this->actingAs($this->superadmin())
+            ->get(route('superadmin.modules.index'))
+            ->assertOk()
+            ->assertSee('Terlambat 4 hari')
+            ->assertSee('Tayang hari ini')
+            ->assertSee('Tayang besok')
+            ->assertSee('Pengajuan ulang')
+            ->assertSee('SLA 3 hari kerja terlewati');
+        $content = $response->getContent();
+        $queue = substr($content, strpos($content, '<h2 class="font-bold text-slate-900">Antrean review</h2>'));
+        $positions = array_map(fn (string $title): int|false => strpos($queue, $title), [
+            'Antrean terlambat lama',
+            'Antrean terlambat dekat',
+            'Antrean tayang WIB hari ini',
+            'Antrean tayang besok',
+            'Antrean tayang mendatang',
+        ]);
+        $this->assertSame($positions, array_values($positions));
+        $sortedPositions = $positions;
+        sort($sortedPositions);
+        $this->assertSame($sortedPositions, $positions);
+
+        $this->get(route('superadmin.modules.index', ['filter' => 'late']))
+            ->assertOk()
+            ->assertViewHas('submissions', fn ($submissions) => $submissions->total() === 2);
+        $this->get(route('superadmin.modules.index', ['filter' => 'today']))
+            ->assertOk()
+            ->assertViewHas('submissions', fn ($submissions) => $submissions->total() === 1);
+    }
+
+    // PS-27, PS-29: one overdue notification is sent and audited per submitted module.
+    public function test_schedule_notifies_superadmins_once_when_a_submission_becomes_late(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-07 12:00:00'));
+        $superadmin = $this->superadmin();
+        $module = $this->completeModule($this->admin(), [
+            'status' => 'submitted',
+            'active_from' => '2026-12-06',
+            'active_until' => '2027-01-05',
+        ]);
+
+        $this->artisan('modules:process-governance-schedule')->assertExitCode(0);
+        $this->artisan('modules:process-governance-schedule')->assertExitCode(0);
+
+        $this->assertSame(
+            1,
+            $superadmin->notifications()->get()->filter(
+                fn ($notification) => ($notification->data['event'] ?? null) === 'module_overdue',
+            )->count(),
+        );
+        $this->assertDatabaseHas('module_reviews', [
+            'module_id' => $module->id,
+            'action' => 'overdue_notified',
+        ]);
+        $this->assertSame(1, $module->reviews()->where('action', 'overdue_notified')->count());
+    }
+
+    // FR-A17, PS-27: the near-publication warning is non-blocking for an Admin submission.
+    public function test_admin_can_submit_with_a_nonblocking_near_publication_warning(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-07 12:00:00'));
+        $admin = $this->admin();
+        $module = $this->completeModule($admin, [
+            'active_from' => '2026-12-09',
+            'active_until' => '2027-01-08',
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.modules.show', $module))
+            ->assertOk()
+            ->assertSee('Tanggal tayang sangat dekat. Review membutuhkan waktu hingga 3 hari kerja, sehingga modul mungkin belum tayang tepat waktu.');
+        $this->post(route('admin.modules.submit', $module), ['copyright_confirmation' => '1'])
+            ->assertRedirect(route('admin.modules.show', $module));
+        $this->assertSame('submitted', $module->fresh()->status);
     }
 
     // PS-21, PS-29: future approvals stay approved until the active start date.
@@ -428,6 +678,52 @@ class ContentGovernanceTest extends TestCase
             'status' => 'rejected',
             'decision_notes' => 'Periode tambahan tidak diperlukan.',
         ]);
+    }
+
+    // PS-22, PS-27: pending extensions have a separate tab ordered by the nearest active end date.
+    public function test_extension_tab_orders_by_expiry_and_shows_days_remaining(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-07 12:00:00'));
+        $admin = $this->admin();
+        $superadmin = $this->superadmin();
+        $nearExpiry = $this->completeModule($admin, [
+            'title' => 'Perpanjangan yang segera berakhir',
+            'status' => 'published',
+            'active_from' => '2026-11-07',
+            'active_until' => '2026-12-10',
+            'approved_by' => $superadmin->id,
+            'approved_at' => now()->subMonth(),
+        ]);
+        $farExpiry = $this->completeModule($admin, [
+            'title' => 'Perpanjangan yang masih lama',
+            'status' => 'published',
+            'active_from' => '2026-11-17',
+            'active_until' => '2026-12-20',
+            'approved_by' => $superadmin->id,
+            'approved_at' => now()->subMonth(),
+        ]);
+        foreach ([$nearExpiry, $farExpiry] as $module) {
+            $module->extensionRequests()->create([
+                'requested_by' => $admin->id,
+                'previous_active_until' => $module->active_until,
+                'requested_active_until' => $module->active_until->copy()->addDays(30),
+                'reason' => 'Materi masih dibutuhkan.',
+                'status' => 'pending',
+            ]);
+        }
+
+        $response = $this->actingAs($superadmin)
+            ->get(route('superadmin.modules.index', ['tab' => 'extensions']))
+            ->assertOk()
+            ->assertSee('Perpanjangan')
+            ->assertSee('Berakhir dalam 3 hari')
+            ->assertDontSee('<h2 class="font-bold text-slate-900">Antrean review</h2>', false);
+        $content = $response->getContent();
+        $extensions = substr($content, strpos($content, '<h2 class="font-bold text-slate-900">Pengajuan perpanjangan</h2>'));
+        $this->assertLessThan(
+            strpos($extensions, 'Perpanjangan yang masih lama'),
+            strpos($extensions, 'Perpanjangan yang segera berakhir'),
+        );
     }
 
     // PS-27: the SLA warning begins after two weekdays and excludes weekends.

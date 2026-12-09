@@ -36,12 +36,21 @@ class ModuleController extends Controller
     }
 
     // PS-01–PS-22, PS-30: show the current Quality Gate and workflow history to the owner.
-    public function show(Module $module, ModuleQualityGate $qualityGate): View
+    public function show(
+        Module $module,
+        ModuleQualityGate $qualityGate,
+        ModuleGovernanceService $governance,
+    ): View
     {
+        $today = $governance->todayInJakarta();
+        $activeFrom = $module->active_from;
+
         return view('admin.modules.show', [
             'module' => $module->load(['units.quizzes', 'testQuestions', 'reviews.actor', 'extensionRequests']),
             'checks' => $qualityGate->inspect($module),
             'pendingExtension' => $module->extensionRequests()->where('status', 'pending')->exists(),
+            'nearPublicationDate' => $activeFrom !== null
+                && $governance->isPublicationDateNear($activeFrom, $today),
         ]);
     }
 

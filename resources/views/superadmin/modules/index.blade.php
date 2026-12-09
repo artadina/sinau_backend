@@ -6,16 +6,45 @@
             <p class="mt-1 text-sm text-slate-600">Antrean review, daftar modul, dan pengajuan perpanjangan.</p>
         </div>
 
+        <nav class="flex flex-wrap gap-2 border-b border-slate-200" aria-label="Antrean modul">
+            <a href="{{ route('superadmin.modules.index', ['tab' => 'review']) }}"
+                @class([
+                    'rounded-t-xl px-4 py-2.5 text-sm font-semibold',
+                    'bg-maroon-800 text-white' => $activeTab === 'review',
+                    'bg-white text-slate-600 hover:bg-maroon-50' => $activeTab !== 'review',
+                ])>Review modul</a>
+            <a href="{{ route('superadmin.modules.index', ['tab' => 'extensions']) }}"
+                @class([
+                    'rounded-t-xl px-4 py-2.5 text-sm font-semibold',
+                    'bg-maroon-800 text-white' => $activeTab === 'extensions',
+                    'bg-white text-slate-600 hover:bg-maroon-50' => $activeTab !== 'extensions',
+                ])>Perpanjangan</a>
+        </nav>
+
+        @if ($activeTab === 'review')
         <div class="glass-card overflow-hidden rounded-2xl">
             <div class="border-b border-slate-100 px-5 py-4">
                 <h2 class="font-bold text-slate-900">Antrean review</h2>
-                <p class="mt-1 text-xs text-slate-600">Urutan pengajuan dari yang terlama; penanda SLA dihitung berdasarkan hari kerja Senin–Jumat.</p>
+                <p class="mt-1 text-xs text-slate-600">Urutan berdasarkan urgensi tanggal tayang. Penanda SLA review 3 hari kerja dihitung terpisah.</p>
+                <nav class="mt-3 flex flex-wrap gap-2" aria-label="Filter review">
+                    @foreach (['all' => 'Semua', 'late' => 'Terlambat', 'today' => 'Hari ini'] as $filterKey => $filterLabel)
+                        <a href="{{ route('superadmin.modules.index', ['tab' => 'review', 'filter' => $filterKey]) }}"
+                            @class([
+                                'rounded-full px-3 py-1 text-xs font-semibold',
+                                'bg-slate-900 text-white' => $filter === $filterKey,
+                                'bg-slate-100 text-slate-700 hover:bg-slate-200' => $filter !== $filterKey,
+                            ])>{{ $filterLabel }}</a>
+                    @endforeach
+                </nav>
             </div>
             @forelse ($submissions as $module)
                 <div class="flex flex-col gap-3 border-b border-slate-100 px-5 py-4 last:border-b-0 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                         <p class="font-semibold text-slate-900">{{ $module->title }}</p>
                         <p class="mt-1 text-xs text-slate-500">Admin: {{ $module->creator?->display_name ?? 'Tidak diketahui' }} · Diajukan {{ $module->submitted_at?->format('d M Y H:i') }}</p>
+                        <span class="mt-2 inline-flex rounded-full {{ $module->publication_urgency_class }} px-2.5 py-1 text-xs font-semibold">
+                            {{ $module->publication_urgency_label }}
+                        </span>
                         @if ($module->revision_of_id)
                             <span class="mt-2 inline-flex rounded-full bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-800">Pengajuan ulang</span>
                         @endif
@@ -50,6 +79,7 @@
             @endforelse
             <div class="border-t border-slate-100 px-5 py-4">{{ $allModules->links() }}</div>
         </div>
+        @else
 
         <div class="glass-card overflow-hidden rounded-2xl">
             <div class="border-b border-slate-100 px-5 py-4">
@@ -61,6 +91,15 @@
                         <div>
                             <p class="font-semibold text-slate-900">{{ $extension->module->title }}</p>
                             <p class="mt-1 text-xs text-slate-500">Admin: {{ $extension->requester?->display_name ?? 'Tidak diketahui' }} · Sampai {{ $extension->previous_active_until->format('d M Y') }} → {{ $extension->requested_active_until->format('d M Y') }}</p>
+                            @if ($extension->days_until_expiry !== null)
+                                <span class="mt-2 inline-flex rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900">
+                                    @if ($extension->days_until_expiry < 0)
+                                        Berakhir {{ abs($extension->days_until_expiry) }} hari lalu
+                                    @else
+                                        Berakhir dalam {{ $extension->days_until_expiry }} hari
+                                    @endif
+                                </span>
+                            @endif
                             <p class="mt-2 text-sm text-slate-700">{{ $extension->reason }}</p>
                         </div>
                     </div>
@@ -79,5 +118,6 @@
             @endforelse
             <div class="border-t border-slate-100 px-5 py-4">{{ $extensions->links() }}</div>
         </div>
+        @endif
     </section>
 @endcomponent

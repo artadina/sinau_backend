@@ -4,6 +4,7 @@ import {
     BarChart3,
     Bell,
     BookOpen,
+    BookOpenCheck,
     Check,
     ClipboardList,
     CircleHelp,
@@ -28,6 +29,7 @@ createIcons({
         BarChart3,
         Bell,
         BookOpen,
+        BookOpenCheck,
         Check,
         ClipboardList,
         CircleHelp,
@@ -72,6 +74,15 @@ document.getElementById('sidebar-open')?.addEventListener('click', () => {
 
 document.getElementById('sidebar-close')?.addEventListener('click', closeSidebar);
 sidebarBackdrop?.addEventListener('click', closeSidebar);
+
+document.querySelectorAll('[data-near-publication-warning="true"]').forEach((form) => {
+    form.addEventListener('submit', (event) => {
+        const proceed = window.confirm(
+            'Tanggal tayang sangat dekat. Review membutuhkan waktu hingga 3 hari kerja, sehingga modul mungkin belum tayang tepat waktu. Lanjutkan pengajuan?',
+        );
+        if (!proceed) event.preventDefault();
+    });
+});
 
 if (document.querySelector('[data-material-editor]')) {
     import('./material-editor').then(({ initializeMaterialEditors }) => initializeMaterialEditors());

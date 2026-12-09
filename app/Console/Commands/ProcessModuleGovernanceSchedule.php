@@ -17,15 +17,57 @@ class ProcessModuleGovernanceSchedule extends Command
     // PS-21, PS-29: scheduled publication, archival, and reminders run once each day.
     public function handle(ModuleGovernanceService $governance): int
     {
-        Module::query()->where('status', 'approved')
-            ->whereDate('active_from', '<=', today())
-            ->whereDate('active_until', '>=', today())
+        $today = $governance->todayInJakarta();
+        $todayDate = $today->toDateString();
+
+        Module::query()->where('status', 'submitted')
+            ->whereDate('active_from', '<', $todayDate)
+            ->whereDoesntHave('reviews', fn ($query) => $query->where('action', 'overdue_notified'))
             ->orderBy('id')
             ->get()
-            ->each(function (Module $module) use ($governance): void {
-                DB::transaction(function () use ($module, $governance): void {
+            ->each(function (Module $module) use ($governance, $todayDate): void {
+                $notified = DB::transaction(function () use ($module, $governance, $todayDate): bool {
                     $locked = Module::query()->lockForUpdate()->findOrFail($module->id);
-                    if ($locked->status !== 'approved' || $locked->active_from?->isFuture()) {
+                    if ($locked->status !== 'submitted'
+                        || $locked->active_from === null
+                        || $locked->active_from->toDateString() >= $todayDate
+                        || $locked->reviews()->where('action', 'overdue_notified')->exists()) {
+                        return false;
+                    }
+
+                    $governance->record(
+                        $locked,
+                        'overdue_notified',
+                        null,
+                        'submitted',
+                        'submitted',
+                        null,
+                        ['late_since' => $locked->active_from->toDateString()],
+                    );
+
+                    return true;
+                });
+
+                if ($notified) {
+                    $governance->notifySuperadmins(
+                        $module,
+                        'module_overdue',
+                        "Modul '{$module->title}' terlambat ditinjau karena tanggal tayangnya sudah lewat.",
+                    );
+                }
+            });
+
+        Module::query()->where('status', 'approved')
+            ->whereDate('active_from', '<=', $todayDate)
+            ->whereDate('active_until', '>=', $todayDate)
+            ->orderBy('id')
+            ->get()
+            ->each(function (Module $module) use ($governance, $todayDate): void {
+                DB::transaction(function () use ($module, $governance, $todayDate): void {
+                    $locked = Module::query()->lockForUpdate()->findOrFail($module->id);
+                    if ($locked->status !== 'approved'
+                        || $locked->active_from === null
+                        || $locked->active_from->toDateString() > $todayDate) {
                         return;
                     }
 
@@ -36,15 +78,15 @@ class ProcessModuleGovernanceSchedule extends Command
             });
 
         Module::query()->whereIn('status', ['published', 'approved'])
-            ->whereDate('active_until', '<', today())
+            ->whereDate('active_until', '<', $todayDate)
             ->orderBy('id')
             ->get()
-            ->each(function (Module $module) use ($governance): void {
-                $result = DB::transaction(function () use ($module, $governance): array {
+            ->each(function (Module $module) use ($governance, $todayDate): void {
+                $result = DB::transaction(function () use ($module, $governance, $todayDate): array {
                     $locked = Module::query()->lockForUpdate()->findOrFail($module->id);
                     if (! in_array($locked->status, ['published', 'approved'], true)
                         || $locked->active_until === null
-                        || ! $locked->active_until->isBefore(today())) {
+                        || $locked->active_until->toDateString() >= $todayDate) {
                         return ['changed' => false, 'extension_rejected' => false];
                     }
 
@@ -93,7 +135,7 @@ class ProcessModuleGovernanceSchedule extends Command
 
         foreach ([14, 3] as $daysBefore) {
             Module::query()->where('status', 'published')
-                ->whereDate('active_until', today()->addDays($daysBefore))
+                ->whereDate('active_until', $today->addDays($daysBefore)->toDateString())
                 ->orderBy('id')
                 ->get()
                 ->each(function (Module $module) use ($daysBefore, $governance): void {

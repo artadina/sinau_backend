@@ -8,6 +8,7 @@ use App\Models\ModuleReview;
 use App\Models\User;
 use App\Notifications\ModuleGovernanceNotification;
 use Carbon\CarbonInterface;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 class ModuleGovernanceService
@@ -60,14 +61,24 @@ class ModuleGovernanceService
         return $this->businessDaysElapsed($submittedAt, $now) > 3;
     }
 
+    public function isPublicationDateNear(CarbonInterface $activeFrom, CarbonInterface $today): bool
+    {
+        return $this->businessDaysElapsed($today, $activeFrom) < 3;
+    }
+
+    public function todayInJakarta(): CarbonImmutable
+    {
+        return CarbonImmutable::now('Asia/Jakarta')->startOfDay();
+    }
+
     public function businessDaysElapsed(CarbonInterface $from, CarbonInterface $to): int
     {
-        $day = $from->copy()->startOfDay();
-        $end = $to->copy()->startOfDay();
+        $day = CarbonImmutable::instance($from)->setTimezone('Asia/Jakarta')->startOfDay();
+        $end = CarbonImmutable::instance($to)->setTimezone('Asia/Jakarta')->startOfDay();
         $elapsed = 0;
 
         while ($day->lt($end)) {
-            $day->addDay();
+            $day = $day->addDay();
 
             if ($day->isWeekday()) {
                 $elapsed++;

@@ -76,6 +76,21 @@
         @if ($module->status === 'submitted')
             <div class="glass-card rounded-2xl p-5 sm:p-7">
                 <h2 class="text-lg font-bold text-slate-900">Checklist kebijakan isi</h2>
+                @if ($approvalBlocked)
+                    <p role="alert" class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                        @if ($module->active_from === null)
+                            Tanggal mulai periode aktif belum diisi. Minta revisi agar Admin melengkapinya sebelum persetujuan.
+                        @elseif ($approvalNeedsAutomaticRevision)
+                            Tanggal tayang sudah terlewat dan sisa periode aktif kurang dari 30 hari atau sudah berakhir. Gunakan Minta revisi agar Admin memperbarui periode.
+                        @else
+                            Periode aktif tidak dapat disetujui. Minta revisi agar Admin memperbarui tanggal periode aktif.
+                        @endif
+                    </p>
+                @elseif ($lateStart)
+                    <p role="status" class="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                        Tanggal tayang sudah terlewat. Jika disetujui, modul akan tayang hari ini dan tanggal akhir tetap.
+                    </p>
+                @endif
                 <form method="POST" action="{{ route('superadmin.modules.approve', $module) }}" class="mt-4 space-y-3">
                     @csrf
                     @foreach ([
@@ -92,13 +107,13 @@
                     @foreach ($errors->all() as $error)
                         <p class="text-sm text-rose-700">{{ $error }}</p>
                     @endforeach
-                    <button type="submit" class="mt-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white">Setujui modul</button>
+                    <button type="submit" @disabled($approvalBlocked) class="mt-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50">Setujui modul</button>
                 </form>
 
                 <form method="POST" action="{{ route('superadmin.modules.revision', $module) }}" class="mt-7 border-t border-slate-100 pt-5">
                     @csrf
                     <label for="revision-notes" class="mb-1.5 block text-sm font-semibold text-slate-800">Minta revisi (catatan wajib)</label>
-                    <textarea id="revision-notes" name="notes" rows="3" required class="w-full rounded-xl border border-slate-300 px-3 py-2">{{ old('notes') }}</textarea>
+                    <textarea id="revision-notes" name="notes" rows="3" required maxlength="2000" @readonly($approvalNeedsAutomaticRevision) class="w-full rounded-xl border border-slate-300 px-3 py-2">{{ $approvalNeedsAutomaticRevision ? 'Periode aktif perlu diperbarui karena tanggal mulai sudah terlewat.' : old('notes') }}</textarea>
                     @error('notes')<p class="mt-1 text-sm text-rose-700">{{ $message }}</p>@enderror
                     <button type="submit" class="mt-3 rounded-xl border border-amber-300 px-4 py-2.5 text-sm font-semibold text-amber-900">Kirim catatan revisi</button>
                 </form>
