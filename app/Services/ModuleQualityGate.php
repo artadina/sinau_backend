@@ -3,8 +3,8 @@
 namespace App\Services;
 
 use App\Models\Module;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 
 class ModuleQualityGate
 {
@@ -142,17 +142,6 @@ class ModuleQualityGate
             'Setiap soal harus memiliki minimal '.config('content.minimum_question_options')
                 .' opsi; soal pilihan ganda harus memiliki tepat satu kunci jawaban.',
         );
-        $normalizedQuestions = $allQuestions
-            ->map(fn ($question): string => Str::of(strip_tags((string) $question->question_text))
-                ->squish()
-                ->lower()
-                ->toString())
-            ->filter();
-        $checks['PS-17'] = $this->check(
-            $normalizedQuestions->count() === $normalizedQuestions->unique()->count(),
-            'Tidak boleh ada soal duplikat dalam satu modul.',
-        );
-
         $activeFrom = $module->active_from;
         $activeUntil = $module->active_until;
         $checks['PS-18'] = $this->check(
@@ -166,9 +155,11 @@ class ModuleQualityGate
             $periodValid,
             'Periode aktif harus minimal 30 hari dan maksimal 12 bulan.',
         );
-        $approvalDate = $module->approved_at?->copy()->startOfDay() ?? today();
+        $approvalDate = $module->approved_at === null
+            ? CarbonImmutable::now('Asia/Jakarta')->startOfDay()
+            : CarbonImmutable::instance($module->approved_at)->setTimezone('Asia/Jakarta')->startOfDay();
         $checks['PS-20'] = $this->check(
-            $activeFrom !== null && $activeFrom->greaterThanOrEqualTo($approvalDate),
+            $activeFrom !== null && $activeFrom->toDateString() >= $approvalDate->toDateString(),
             'Tanggal mulai tidak boleh sebelum tanggal persetujuan.',
         );
 
@@ -176,7 +167,7 @@ class ModuleQualityGate
             $check['url'] = match (true) {
                 in_array($code, ['PS-07', 'PS-08', 'PS-09', 'PS-10', 'PS-11', 'PS-12', 'PS-13'], true)
                     => route('admin.modules.units.index', $module),
-                in_array($code, ['PS-14', 'PS-15', 'PS-16', 'PS-17'], true)
+                in_array($code, ['PS-14', 'PS-15', 'PS-16'], true)
                     => route('admin.modules.questions.index', [$module, 'pre']),
                 default => route('admin.modules.edit', $module),
             };

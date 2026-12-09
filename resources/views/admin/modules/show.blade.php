@@ -83,8 +83,13 @@
                     <p class="mt-1 text-sm text-slate-600">Periksa daftar ini setelah menyimpan perubahan modul, unit, atau soal.</p>
                 </div>
                 @if ($editable)
-                    <form method="POST" action="{{ route('admin.modules.submit', $module) }}" class="flex flex-wrap items-center gap-3">
+                    <form method="POST" action="{{ route('admin.modules.submit', $module) }}" class="flex flex-wrap items-center gap-3" @if ($nearPublicationDate) data-near-publication-warning="true" @endif>
                         @csrf
+                        @if ($nearPublicationDate)
+                            <p role="status" class="w-full rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+                                Tanggal tayang sangat dekat. Review membutuhkan waktu hingga 3 hari kerja, sehingga modul mungkin belum tayang tepat waktu.
+                            </p>
+                        @endif
                         <label class="flex max-w-lg items-start gap-2 text-xs text-slate-600">
                             <input type="checkbox" name="copyright_confirmation" value="1" required class="mt-0.5 rounded border-slate-300">
                             <span>Saya menyatakan memiliki atau memperoleh izin penggunaan seluruh konten.</span>

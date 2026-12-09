@@ -94,7 +94,7 @@ class LearnerEvaluationApiTest extends TestCase
             ->assertJsonPath('code', 'pretest_already_done');
     }
 
-    // AC-22, AC-28: blank answers fail, partial checkbox credit, and result is disclosed only after finish.
+    // AC-22, AC-28: pre-test scoring is visible after finish without per-question correctness or answers.
     public function test_finish_scores_blank_and_checkbox_answers_accurately(): void
     {
         $learner = $this->learner();
@@ -131,14 +131,20 @@ class LearnerEvaluationApiTest extends TestCase
             ->assertOk();
         $this->assertEquals(25.0, $finish->json('data.score'));
         $finish
-            ->assertJsonPath('data.results.0.credit', 0)
-            ->assertJsonPath('data.results.1.credit', 0.5);
+            ->assertJsonMissingPath('data.results.0.correct_keys')
+            ->assertJsonMissingPath('data.results.0.is_correct')
+            ->assertJsonMissingPath('data.results.0.credit')
+            ->assertJsonMissingPath('data.results.0.explanation')
+            ->assertJsonMissingPath('data.results.1.correct_keys')
+            ->assertJsonMissingPath('data.results.1.explanation');
 
         $result = $this->withToken($this->token($learner))
             ->getJson("/api/test-attempts/{$attemptId}/result")
             ->assertOk();
-        $this->assertNotEmpty($result->json('data.results.0.correct_keys'));
-        $this->assertNotEmpty($result->json('data.results.0.explanation'));
+        $result
+            ->assertJsonPath('data.score', 25)
+            ->assertJsonMissingPath('data.results.0.correct_keys')
+            ->assertJsonMissingPath('data.results.0.explanation');
     }
 
     // AC-27, AC-29: post lock and repeated attempts.
@@ -174,6 +180,8 @@ class LearnerEvaluationApiTest extends TestCase
         $firstId = $first->json('data.attempt_id');
         $firstFinish = $this->withToken($this->token($learner))
             ->postJson("/api/test-attempts/{$firstId}/finish")->assertOk();
+        $this->assertNotEmpty($firstFinish->json('data.results.0.correct_keys'));
+        $this->assertNotEmpty($firstFinish->json('data.results.0.explanation'));
         $firstFinish
             ->assertJsonPath('data.badge.module.id', $module->id)
             ->assertJsonMissingPath('data.badge.name');

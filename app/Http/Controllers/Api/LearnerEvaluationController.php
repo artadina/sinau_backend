@@ -395,22 +395,29 @@ class LearnerEvaluationController extends Controller
     {
         $answers = TestAttemptAnswer::query()
             ->where('attempt_id', $attempt->id)->orderBy('id')->with('question')->get();
-        $results = $answers->values()->map(function (TestAttemptAnswer $answer, int $index): array {
+        $results = $answers->values()->map(function (TestAttemptAnswer $answer, int $index) use ($attempt): array {
             $question = $answer->question;
             $selected = $answer->selected_keys ?: [];
             $credit = $this->answerCredit($answer);
 
-            return [
+            $result = [
                 'question_id' => $question->id,
                 'position' => $index + 1,
                 'question_text' => $question->question_text,
                 'options' => $question->options,
                 'learner_answers' => $selected,
-                'correct_keys' => $question->answer_keys,
-                'is_correct' => $credit >= 1.0,
-                'credit' => round($credit, 4),
-                'explanation' => $question->explanation,
             ];
+
+            if ($attempt->type === 'post') {
+                $result += [
+                    'correct_keys' => $question->answer_keys,
+                    'is_correct' => $credit >= 1.0,
+                    'credit' => round($credit, 4),
+                    'explanation' => $question->explanation,
+                ];
+            }
+
+            return $result;
         })->all();
 
         return [
