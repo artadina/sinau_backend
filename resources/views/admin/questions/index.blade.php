@@ -1,6 +1,7 @@
 {{-- FR-A05, AC-23, AB-12 --}}
 @component('layouts.admin', ['title' => 'Kelola Bank Soal'])
-    <section class="space-y-6" data-question-bank data-storage-key="sinau-question-import-{{ $module->id }}-{{ $type }}" data-clear-import="{{ $clearImportedQuestions ? 'true' : 'false' }}">
+    @php($editable = in_array($module->status, ['draft', 'revision_required'], true))
+    <section class="space-y-6" data-question-bank data-current-count="{{ $questions->count() }}" data-minimum-question-options="{{ config('content.minimum_question_options') }}" data-question-kind="test" data-storage-key="sinau-question-import-{{ $module->id }}-{{ $type }}" data-clear-import="{{ $clearImportedQuestions ? 'true' : 'false' }}">
         <div>
             <a href="{{ route('admin.modules.index') }}" class="text-sm font-semibold text-maroon-800 hover:text-maroon-900">&larr; Kembali ke modul</a>
             <h1 class="mt-3 text-2xl font-bold text-slate-900">Bank Soal: {{ $module->title }}</h1>
@@ -64,13 +65,36 @@
                 </div>
                 <div class="flex flex-wrap items-center gap-2">
                     <button type="button" data-open-question-modal class="rounded-xl bg-maroon-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-maroon-900">Tambah kartu soal</button>
-                    <label for="question_csv" class="cursor-pointer rounded-xl border border-maroon-200 bg-white px-4 py-2.5 text-sm font-semibold text-maroon-800 hover:bg-maroon-50">Pilih file CSV</label>
+                    @if ($editable)
+                        <button type="button" data-open-csv-mode class="rounded-xl border border-maroon-200 bg-white px-4 py-2.5 text-sm font-semibold text-maroon-800 hover:bg-maroon-50">Pilih file CSV</button>
+                    @endif
                     <input id="question_csv" data-question-csv data-import-url="{{ route('admin.modules.questions.import', [$module, $type]) }}" data-storage-key="sinau-question-import-{{ $module->id }}-{{ $type }}" type="file" accept=".csv,text/csv" class="sr-only">
                     <button type="button" data-download-csv-template class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Template CSV</button>
                 </div>
             </div>
             <p data-question-import-message role="status" aria-live="polite" class="hidden rounded-lg px-3 py-2 text-sm"></p>
         </section>
+        <script type="application/json" data-existing-question-texts>{!! json_encode($questions->pluck('question_text')->values(), JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) !!}</script>
+
+        @if ($editable)
+            <dialog data-csv-mode-dialog aria-labelledby="csv-mode-heading" class="m-auto w-[min(32rem,calc(100%-2rem))] rounded-2xl p-0 shadow-2xl backdrop:bg-slate-950/50">
+                <section class="space-y-4 p-5 sm:p-6">
+                    <h2 id="csv-mode-heading" class="text-lg font-bold text-slate-900">Pilih mode impor CSV</h2>
+                    <label class="flex items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm">
+                        <input type="radio" name="csv_import_mode" value="append" checked class="mt-0.5">
+                        <span><strong>Tambahkan ke soal yang ada</strong><span class="mt-1 block text-xs text-slate-600">Soal lama tetap dipertahankan.</span></span>
+                    </label>
+                    <label class="flex items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm">
+                        <input type="radio" name="csv_import_mode" value="replace" class="mt-0.5">
+                        <span><strong>Ganti semua soal</strong><span class="mt-1 block text-xs text-slate-600">Semua soal di tab {{ $type === 'pre' ? 'Pre-test' : 'Post-test' }} akan diganti setelah konfirmasi.</span></span>
+                    </label>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" data-close-csv-mode class="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700">Batal</button>
+                        <button type="button" data-choose-csv class="rounded-xl bg-maroon-800 px-4 py-2 text-sm font-semibold text-white">Pilih file CSV</button>
+                    </div>
+                </section>
+            </dialog>
+        @endif
 
         @if ($errors->has('questions') || collect($errors->keys())->contains(fn ($key) => str_starts_with($key, 'questions.')))
             <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">Ada soal yang belum valid. Periksa kembali kartu soal sebelum menyimpan.</div>
@@ -111,12 +135,29 @@
                     <p class="mt-1 text-sm text-slate-600">Tambahkan soal ke bank sebelum mengatur jumlah soal tes.</p>
                 </div>
             @else
-                <div class="divide-y divide-slate-100">
+                <div data-question-selection>
+                    @if ($editable)
+                        <form id="bank-question-bulk-delete" method="POST" action="{{ route('admin.modules.questions.bulk-destroy', [$module, $type]) }}" data-bulk-delete-form>
+                            @csrf
+                            @method('DELETE')
+                            <div class="flex items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-5 py-3">
+                                <label class="flex items-center gap-2 text-sm font-semibold text-slate-700">
+                                    <input type="checkbox" data-select-all-questions class="rounded border-slate-300">
+                                    Pilih semua soal
+                                </label>
+                                <button type="submit" data-delete-selected class="rounded-lg border border-rose-300 px-3 py-2 text-xs font-semibold text-rose-700 disabled:cursor-not-allowed disabled:opacity-40" disabled>Hapus terpilih (0)</button>
+                            </div>
+                        </form>
+                    @endif
+                    <div class="divide-y divide-slate-100">
                     @foreach ($questions as $question)
                         <article class="space-y-3 p-5">
                             <div class="flex flex-col justify-between gap-3 sm:flex-row">
                                 <div class="min-w-0">
                                     <div class="flex items-start gap-2 font-semibold text-slate-900">
+                                        @if ($editable)
+                                            <input type="checkbox" name="question_ids[]" value="{{ $question->id }}" form="bank-question-bulk-delete" data-question-selection-item aria-label="Pilih soal {{ $loop->iteration }}" class="mt-1 rounded border-slate-300">
+                                        @endif
                                         <span>{{ $loop->iteration }}.</span>
                                         <div class="question-rich-text-content min-w-0">{!! $question->question_text_html !!}</div>
                                     </div>
@@ -145,6 +186,7 @@
                             </div>
                         </article>
                     @endforeach
+                    </div>
                 </div>
             @endif
         </div>

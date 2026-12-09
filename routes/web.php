@@ -117,6 +117,10 @@ Route::prefix('admin')
             ->middleware(['module.owner', 'module.editable'])
             ->whereIn('type', ['pre', 'post'])
             ->name('modules.questions.bulk');
+        Route::delete('/modules/{module}/questions/{type}/bulk', [TestQuestionController::class, 'destroyBulk'])
+            ->middleware(['module.owner', 'module.editable'])
+            ->whereIn('type', ['pre', 'post'])
+            ->name('modules.questions.bulk-destroy');
         Route::post('/modules/{module}/questions/{type}', [TestQuestionController::class, 'store'])
             ->middleware(['module.owner', 'module.editable'])
             ->whereIn('type', ['pre', 'post'])
@@ -161,6 +165,8 @@ Route::prefix('admin')
             ->middleware(['module.owner', 'module.editable'])->name('units.quizzes.create');
         Route::post('/units/{unit}/quizzes/bulk', [UnitQuizController::class, 'storeBulk'])
             ->middleware(['module.owner', 'module.editable'])->name('units.quizzes.bulk');
+        Route::delete('/units/{unit}/quizzes/bulk', [UnitQuizController::class, 'destroyBulk'])
+            ->middleware(['module.owner', 'module.editable'])->name('units.quizzes.bulk-destroy');
         Route::post('/units/{unit}/quizzes', [UnitQuizController::class, 'store'])
             ->middleware(['module.owner', 'module.editable'])->name('units.quizzes.store');
         Route::get('/units/{unit}/quizzes/{quiz}/edit', [UnitQuizController::class, 'edit'])

@@ -11,7 +11,9 @@ use App\Models\Module;
 use App\Models\TestQuestion;
 use App\Services\QuestionHtmlSanitizer;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class TestQuestionController extends Controller
@@ -40,11 +42,20 @@ class TestQuestionController extends Controller
     }
 
     // FR-A05: render the isolated review page for a locally parsed CSV.
-    public function import(Module $module, string $type): View
+    public function import(Module $module, string $type, Request $request): View
     {
         $this->ensureValidType($type);
+        $importMode = in_array($request->query('mode'), ['append', 'replace'], true)
+            ? $request->query('mode')
+            : 'append';
 
-        return view('admin.questions.import', compact('module', 'type'));
+        return view('admin.questions.import', [
+            'module' => $module,
+            'type' => $type,
+            'importMode' => $importMode,
+            'existingCount' => $module->testQuestions()->where('type', $type)->count(),
+            'existingQuestionTexts' => $module->testQuestions()->where('type', $type)->pluck('question_text'),
+        ]);
     }
 
     // FR-A05
@@ -87,20 +98,41 @@ class TestQuestionController extends Controller
         $validated = $request->validated();
         $questions = $validated['questions'];
         $source = $validated['source'];
+        $importMode = $validated['import_mode'];
+        if ($source !== 'csv' && $importMode !== 'append') {
+            throw ValidationException::withMessages([
+                'import_mode' => 'Mode Ganti semua hanya tersedia untuk impor CSV.',
+            ]);
+        }
         $questions = array_map(
             fn (array $question): array => $this->sanitizeQuestionText($question, $module),
             $questions,
         );
 
-        DB::transaction(function () use ($module, $type, $questions): void {
+        DB::transaction(function () use ($module, $type, $questions, $importMode): void {
+            $lockedModule = Module::query()->lockForUpdate()->findOrFail($module->id);
+            abort_unless(in_array($lockedModule->status, ['draft', 'revision_required'], true), 403);
+            if ($importMode === 'replace') {
+                $lockedModule->testQuestions()->where('type', $type)->delete();
+            }
+
             foreach ($questions as $question) {
                 $question['correct_key'] = $question['correct_keys'][0];
-                $module->testQuestions()->create($question + ['type' => $type]);
+                $lockedModule->testQuestions()->create($question + ['type' => $type]);
+            }
+
+            if ($importMode === 'replace') {
+                $setting = $type === 'pre' ? 'pre_question_count' : 'post_question_count';
+                if ($lockedModule->{$setting} !== null && $lockedModule->{$setting} > count($questions)) {
+                    $lockedModule->update([$setting => count($questions)]);
+                }
             }
         });
 
         return redirect()->route('admin.modules.questions.index', [$module, $type])
-            ->with('status', count($questions).' soal berhasil ditambahkan.')
+            ->with('status', $importMode === 'replace'
+                ? count($questions).' soal berhasil mengganti bank soal.'
+                : count($questions).' soal berhasil ditambahkan.')
             ->with('question-imported', $source === 'csv');
     }
 
@@ -134,33 +166,53 @@ class TestQuestionController extends Controller
     public function destroy(Module $module, string $type, TestQuestion $question): RedirectResponse
     {
         $this->assertQuestionType($type, $question);
-        $blocked = DB::transaction(function () use ($module, $type, $question): bool {
+        DB::transaction(function () use ($module, $type, $question): void {
             $lockedModule = Module::query()->lockForUpdate()->findOrFail($module->id);
+            abort_unless(in_array($lockedModule->status, ['draft', 'revision_required'], true), 403);
             $lockedQuestion = $lockedModule->testQuestions()
                 ->where('type', $type)
                 ->lockForUpdate()
                 ->findOrFail($question->id);
-            $configuredCount = $type === 'pre'
-                ? $lockedModule->pre_question_count
-                : $lockedModule->post_question_count;
-            $availableCount = $lockedModule->testQuestions()->where('type', $type)->count();
-
-            if ($configuredCount !== null && $availableCount - 1 < $configuredCount) {
-                return true;
-            }
-
             $lockedQuestion->delete();
-
-            return false;
+            $this->reduceConfiguredQuestionCount(
+                $lockedModule,
+                $type,
+                $lockedModule->testQuestions()->where('type', $type)->count(),
+            );
         });
-
-        if ($blocked) {
-            return redirect()->route('admin.modules.questions.index', [$module, $type])
-                ->with('error', 'Soal tidak dapat dihapus karena jumlahnya akan kurang dari pengaturan tes. Kurangi jumlah soal yang diambil terlebih dahulu.');
-        }
 
         return redirect()->route('admin.modules.questions.index', [$module, $type])
             ->with('status', 'Soal berhasil dihapus.');
+    }
+
+    // FR-A05, PS-30: delete a selected bank batch atomically without changing attempt scores.
+    public function destroyBulk(Request $request, Module $module, string $type): RedirectResponse
+    {
+        $this->ensureValidType($type);
+        $ids = $request->validate([
+            'question_ids' => ['required', 'array', 'list', 'min:1'],
+            'question_ids.*' => ['required', 'integer', 'distinct'],
+        ])['question_ids'];
+
+        DB::transaction(function () use ($module, $type, $ids): void {
+            $lockedModule = Module::query()->lockForUpdate()->findOrFail($module->id);
+            abort_unless(in_array($lockedModule->status, ['draft', 'revision_required'], true), 403);
+            $questions = $lockedModule->testQuestions()
+                ->where('type', $type)
+                ->whereIn('id', $ids)
+                ->lockForUpdate()
+                ->get();
+            abort_unless($questions->count() === count($ids), 404);
+            $questions->each->delete();
+            $this->reduceConfiguredQuestionCount(
+                $lockedModule,
+                $type,
+                $lockedModule->testQuestions()->where('type', $type)->count(),
+            );
+        });
+
+        return redirect()->route('admin.modules.questions.index', [$module, $type])
+            ->with('status', count($ids).' soal berhasil dihapus.');
     }
 
     // FR-A05, AC-23, AC-42
@@ -192,5 +244,18 @@ class TestQuestionController extends Controller
         }
 
         return $data;
+    }
+
+    // FR-A05, PS-30: keep configured attempts within the remaining bank after destructive changes.
+    private function reduceConfiguredQuestionCount(Module $module, string $type, int $availableCount): void
+    {
+        if ($availableCount === 0) {
+            return;
+        }
+
+        $setting = $type === 'pre' ? 'pre_question_count' : 'post_question_count';
+        if ($module->{$setting} !== null && $module->{$setting} > $availableCount) {
+            $module->update([$setting => $availableCount]);
+        }
     }
 }

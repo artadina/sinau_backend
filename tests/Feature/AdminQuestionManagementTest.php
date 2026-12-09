@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\Role;
 use App\Models\Module;
+use App\Models\TestAttempt;
 use App\Models\TestQuestion;
 use App\Models\Unit;
 use App\Models\UnitQuiz;
@@ -85,6 +86,50 @@ class AdminQuestionManagementTest extends TestCase
         $this->delete(route('admin.modules.questions.destroy', [$module, 'pre', $remainingPreQuestion]))
             ->assertSessionHas('status', 'Soal berhasil dihapus.');
         $this->assertSame(1, $module->testQuestions()->where('type', 'pre')->count());
+    }
+
+    // FR-A05, PS-30: bulk deletion is atomic, may leave a bank below its gate, and preserves scores.
+    public function test_admin_can_bulk_delete_bank_questions_without_changing_attempt_scores(): void
+    {
+        $admin = $this->admin();
+        $module = $this->module($admin, ['pre_question_count' => 3]);
+        $first = $this->createTestQuestion($module, 'pre', 'Soal bank satu');
+        $second = $this->createTestQuestion($module, 'pre', 'Soal bank dua');
+        $foreign = $this->createTestQuestion($this->module($this->admin()), 'pre', 'Soal bank lain');
+        $learner = User::factory()->create(['role' => Role::Learner->value]);
+        $attempt = TestAttempt::query()->create([
+            'user_id' => $learner->id,
+            'module_id' => $module->id,
+            'type' => 'pre',
+            'score' => 75,
+            'completed_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.modules.questions.bulk-destroy', [$module, 'pre']), [
+                'question_ids' => [$first->id, $foreign->id],
+            ])
+            ->assertNotFound();
+        $this->assertDatabaseHas('test_questions', ['id' => $first->id]);
+        $this->assertDatabaseHas('test_questions', ['id' => $second->id]);
+
+        $module->update(['status' => 'submitted']);
+        $this->delete(route('admin.modules.questions.bulk-destroy', [$module, 'pre']), [
+            'question_ids' => [$first->id, $second->id],
+        ])->assertForbidden();
+        $module->update(['status' => 'revision_required']);
+        $this->delete(route('admin.modules.questions.bulk-destroy', [$module, 'pre']), [
+            'question_ids' => [$first->id, $second->id],
+        ])->assertSessionHas('status', '2 soal berhasil dihapus.');
+
+        $this->assertSame(0, $module->testQuestions()->where('type', 'pre')->count());
+        $this->assertDatabaseHas('test_attempts', [
+            'id' => $attempt->id,
+            'score' => 75,
+        ]);
+        $this->assertSame(3, $module->fresh()->pre_question_count);
+        $checks = app(\App\Services\ModuleQualityGate::class)->inspect($module->fresh());
+        $this->assertFalse($checks['PS-14']['passed']);
     }
 
     // FR-A05, FR-A11, AC-42: question errors are validated and reported in Indonesian.
@@ -385,6 +430,52 @@ class AdminQuestionManagementTest extends TestCase
         $this->assertDatabaseCount('test_questions', 3);
     }
 
+    // FR-A05, PS-30: replace mode is atomic and reduces configured test count when the bank shrinks.
+    public function test_test_bank_csv_replace_reduces_settings_and_validation_keeps_old_questions(): void
+    {
+        $admin = $this->admin();
+        $module = $this->module($admin, [
+            'pre_question_count' => 4,
+            'post_question_count' => 3,
+        ]);
+        $old = collect(range(1, 4))->map(
+            fn ($number) => $this->createTestQuestion($module, 'pre', "Soal lama {$number}"),
+        );
+        $postQuestion = $this->createTestQuestion($module, 'post', 'Soal Post-test tetap');
+
+        $this->actingAs($admin)
+            ->post(route('admin.modules.questions.bulk', [$module, 'pre']), [
+                'source' => 'csv',
+                'import_mode' => 'replace',
+                'csv_lines' => [0 => 2, 1 => 3],
+                'questions' => [
+                    $this->questionData(['question_text' => 'Soal baru satu']),
+                    $this->questionData(['question_text' => 'Soal baru dua']),
+                ],
+            ])
+            ->assertRedirect(route('admin.modules.questions.index', [$module, 'pre']))
+            ->assertSessionHas('status', '2 soal berhasil mengganti bank soal.');
+
+        foreach ($old as $question) {
+            $this->assertDatabaseMissing('test_questions', ['id' => $question->id]);
+        }
+        $this->assertSame(2, $module->fresh()->pre_question_count);
+        $this->assertDatabaseHas('test_questions', ['id' => $postQuestion->id]);
+
+        $this->post(route('admin.modules.questions.bulk', [$module, 'pre']), [
+            'source' => 'csv',
+            'import_mode' => 'replace',
+            'csv_lines' => [0 => 2, 1 => 3],
+            'questions' => [
+                $this->questionData(['question_text' => 'Calon soal valid']),
+                $this->questionData(['question_text' => 'Calon soal invalid', 'explanation' => '']),
+            ],
+        ])->assertSessionHasErrors(['questions.1.explanation']);
+        $this->assertSame(['Soal baru satu', 'Soal baru dua'], $module->testQuestions()
+            ->where('type', 'pre')->orderBy('id')->pluck('question_text')->all());
+        $this->assertSame(2, $module->fresh()->pre_question_count);
+    }
+
     // FR-A05, AC-48: CSV review has a dedicated Admin page isolated from the existing question list.
     public function test_csv_review_page_is_separate_and_admin_only(): void
     {
@@ -392,15 +483,26 @@ class AdminQuestionManagementTest extends TestCase
         $module = $this->module($admin);
 
         $this->actingAs($admin)
-            ->get(route('admin.modules.questions.import', [$module, 'pre']))
+            ->get(route('admin.modules.questions.index', [$module, 'pre']))
+            ->assertOk()
+            ->assertSee('Tambahkan ke soal yang ada')
+            ->assertSee('Ganti semua soal');
+
+        $this->get(route('admin.modules.questions.import', [$module, 'pre']))
             ->assertOk()
             ->assertSee('Pratinjau Impor CSV')
             ->assertSee('Soal untuk ditambahkan')
-            ->assertSee('Soal yang sudah ada di bank tidak ikut diubah.')
+            ->assertSee('Tambahkan ke soal yang ada mempertahankan soal lama')
+            ->assertSee('Baris error')
             ->assertSee('question_format')
             ->assertSee('A|C')
             ->assertSee('Benar/Salah')
             ->assertDontSee('Tambah beberapa soal sekaligus');
+
+        $this->get(route('admin.modules.questions.import', [$module, 'pre']).'?mode=replace')
+            ->assertOk()
+            ->assertSee('Soal pengganti')
+            ->assertSee('Ganti semua akan menghapus soal lama di tab ini setelah validasi berhasil');
 
         foreach ([Role::Learner, Role::Superadmin] as $role) {
             $user = User::factory()->create(['role' => $role->value]);
@@ -515,12 +617,13 @@ class AdminQuestionManagementTest extends TestCase
                     'question_format' => 'checkbox',
                     'correct_keys' => ['A', 'C'],
                 ]),
+                $this->questionData(['question_text' => 'Soal ketiga']),
             ],
         ])->assertRedirect(route('admin.units.quizzes.index', $unit))
-            ->assertSessionHas('status', '2 soal berhasil ditambahkan.')
+            ->assertSessionHas('status', '3 soal berhasil ditambahkan.')
             ->assertSessionHas('question-imported', true);
 
-        $this->assertDatabaseCount('unit_quizzes', 2);
+        $this->assertDatabaseCount('unit_quizzes', 3);
         $this->assertDatabaseHas('unit_quizzes', [
             'unit_id' => $unit->id,
             'question_text' => '<p><strong>Soal tebal</strong></p>',
@@ -544,7 +647,85 @@ class AdminQuestionManagementTest extends TestCase
             ],
         ])->assertSessionHasErrors(['questions.1.question_text']);
 
-        $this->assertDatabaseCount('unit_quizzes', 2);
+        $this->assertDatabaseCount('unit_quizzes', 3);
+    }
+
+    // FR-A11, AC-59, PS-30: CSV replacement validates final bounds before changing old quiz rows.
+    public function test_unit_quiz_csv_replace_and_append_enforce_final_count_atomically(): void
+    {
+        $admin = $this->admin();
+        $module = $this->module($admin);
+        $unit = $this->unit($module);
+        $old = collect(range(1, 4))->map(fn ($number) => $this->createQuiz($unit, "Kuis lama {$number}"));
+        $replacement = collect(range(1, 3))->map(fn ($number) => $this->questionData([
+            'question_text' => "Kuis baru {$number}",
+        ]))->all();
+
+        $this->actingAs($admin)
+            ->post(route('admin.units.quizzes.bulk', $unit), [
+                'source' => 'csv',
+                'import_mode' => 'replace',
+                'questions' => $replacement,
+            ])
+            ->assertRedirect(route('admin.units.quizzes.index', $unit))
+            ->assertSessionHas('status', '3 soal berhasil mengganti kuis unit.');
+
+        foreach ($old as $quiz) {
+            $this->assertDatabaseMissing('unit_quizzes', ['id' => $quiz->id]);
+        }
+        $this->assertSame(['Kuis baru 1', 'Kuis baru 2', 'Kuis baru 3'], $unit->quizzes()->orderBy('id')->pluck('question_text')->all());
+
+        $this->post(route('admin.units.quizzes.bulk', $unit), [
+            'source' => 'csv',
+            'import_mode' => 'append',
+            'questions' => [
+                $this->questionData(['question_text' => 'Tambahan satu']),
+                $this->questionData(['question_text' => 'Tambahan dua']),
+                $this->questionData(['question_text' => 'Tambahan tiga']),
+            ],
+        ])->assertSessionHasErrors(['questions']);
+        $this->assertSame(3, $unit->quizzes()->count());
+
+        $this->post(route('admin.units.quizzes.bulk', $unit), [
+            'source' => 'csv',
+            'import_mode' => 'replace',
+            'questions' => [
+                $this->questionData(['question_text' => 'Valid pengganti']),
+                $this->questionData(['question_text' => 'Tidak valid', 'explanation' => '']),
+                $this->questionData(['question_text' => 'Pengganti tiga']),
+            ],
+        ])->assertSessionHasErrors(['questions.1.explanation']);
+        $this->assertSame(['Kuis baru 1', 'Kuis baru 2', 'Kuis baru 3'], $unit->quizzes()->orderBy('id')->pluck('question_text')->all());
+    }
+
+    // FR-A11, PS-30: bulk deletion is all-or-nothing and is allowed below the publication minimum.
+    public function test_admin_can_bulk_delete_unit_quizzes_below_quality_gate_minimum(): void
+    {
+        $admin = $this->admin();
+        $module = $this->module($admin);
+        $unit = $this->unit($module);
+        $quizzes = collect(range(1, 4))->map(fn ($number) => $this->createQuiz($unit, "Kuis {$number}"));
+        $foreignUnit = $this->unit($this->module($this->admin()));
+        $foreignQuiz = $this->createQuiz($foreignUnit, 'Kuis unit lain');
+
+        $this->actingAs($admin)
+            ->delete(route('admin.units.quizzes.bulk-destroy', $unit), [
+                'question_ids' => [$quizzes[0]->id, $foreignQuiz->id],
+            ])
+            ->assertNotFound();
+        $this->assertSame(4, $unit->quizzes()->count());
+
+        $module->update(['status' => 'submitted']);
+        $this->delete(route('admin.units.quizzes.bulk-destroy', $unit), [
+            'question_ids' => $quizzes->pluck('id')->all(),
+        ])->assertForbidden();
+        $module->update(['status' => 'revision_required']);
+        $this->delete(route('admin.units.quizzes.bulk-destroy', $unit), [
+            'question_ids' => $quizzes->pluck('id')->all(),
+        ])->assertSessionHas('status', '4 soal berhasil dihapus.');
+        $this->assertSame(0, $unit->quizzes()->count());
+        $checks = app(\App\Services\ModuleQualityGate::class)->inspect($module->fresh());
+        $this->assertFalse($checks['PS-13']['passed']);
     }
 
     // FR-A05, FR-A11, FR-S05: Learner and Superadmin are forbidden from question routes.
