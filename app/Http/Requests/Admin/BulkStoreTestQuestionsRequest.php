@@ -16,6 +16,7 @@ class BulkStoreTestQuestionsRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $this->merge(['import_mode' => $this->input('import_mode', 'append')]);
         $questions = $this->input('questions');
 
         if (! is_array($questions)) {
@@ -51,6 +52,9 @@ class BulkStoreTestQuestionsRequest extends FormRequest
     {
         $rules = [
             'source' => ['required', 'string', Rule::in(['manual', 'csv'])],
+            'import_mode' => ['required', 'string', Rule::in(['append', 'replace'])],
+            'csv_lines' => ['sometimes', 'array'],
+            'csv_lines.*' => ['integer', 'min:1'],
             'questions' => ['required', 'array', 'list', 'min:1'],
             'questions.*' => ['required', 'array:question_text,question_format,options,correct_key,correct_keys,explanation'],
             'questions.*.question_text' => [
@@ -161,6 +165,7 @@ class BulkStoreTestQuestionsRequest extends FormRequest
     {
         return [
             'source' => 'Sumber input',
+            'import_mode' => 'Mode impor',
             'questions.*.question_text' => 'Teks soal',
             'questions.*.question_format' => 'Format soal',
             'questions.*.options' => 'Pilihan jawaban',

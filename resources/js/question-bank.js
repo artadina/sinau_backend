@@ -27,12 +27,16 @@ function normalizeQuestionFormat(value) {
 
     return formats[format] ?? null;
 }
-export function parseCsv(source) {
+// FR-A05, FR-A11: report CSV row errors with their physical line numbers before import.
+export function parseCsv(source, minimumOptions = 0) {
     const text = source.replace(/^\uFEFF/, '');
     const records = [];
     let record = [];
     let field = '';
     let quoted = false;
+    let physicalLine = 1;
+    let recordLine = 1;
+    let quoteStartLine = 1;
 
     for (let index = 0; index < text.length; index += 1) {
         const character = text[index];
@@ -45,53 +49,91 @@ export function parseCsv(source) {
                 quoted = false;
             } else {
                 field += character;
+                if (character === '\n') physicalLine += 1;
+                if (character === '\r') {
+                    if (text[index + 1] === '\n') {
+                        field += '\n';
+                        index += 1;
+                    }
+                    physicalLine += 1;
+                }
             }
             continue;
         }
         if (character === '"' && field === '') {
             quoted = true;
+            quoteStartLine = physicalLine;
         } else if (character === ',') {
             record.push(field);
             field = '';
         } else if (character === '\n' || character === '\r') {
             record.push(field);
-            if (record.some((value) => value.trim() !== '')) records.push(record);
+            if (record.some((value) => value.trim() !== '')) records.push({ values: record, line: recordLine });
             record = [];
             field = '';
             if (character === '\r' && text[index + 1] === '\n') index += 1;
+            physicalLine += 1;
+            recordLine = physicalLine;
         } else {
             field += character;
         }
     }
 
-    if (quoted) throw new Error('CSV memiliki tanda kutip yang belum ditutup.');
+    if (quoted) {
+        return {
+            questions: [],
+            lineNumbers: [],
+            totalRows: records.slice(1).length + 1,
+            errors: [{ line: quoteStartLine, message: 'Tanda kutip pada baris ini belum ditutup.' }],
+        };
+    }
     record.push(field);
-    if (record.some((value) => value.trim() !== '')) records.push(record);
+    if (record.some((value) => value.trim() !== '')) records.push({ values: record, line: recordLine });
 
-    if (records.length < 2) throw new Error('CSV belum memiliki baris soal untuk diimpor.');
+    if (records.length < 2) {
+        return {
+            questions: [],
+            lineNumbers: [],
+            totalRows: 0,
+            errors: [{ line: 1, message: 'CSV belum memiliki baris soal untuk diimpor.' }],
+        };
+    }
 
-    const headers = records[0].map((value) => value.trim().toLowerCase());
+    const headers = records[0].values.map((value) => value.trim().toLowerCase());
     const requiredHeaders = ['question_text', 'option_a', 'option_b', 'option_c', 'option_d', 'explanation'];
     const acceptedHeaders = [...requiredHeaders, 'question_format', 'correct_key', 'correct_keys'];
     const hasAnswerKey = headers.includes('correct_key') || headers.includes('correct_keys');
     if (requiredHeaders.some((header) => !headers.includes(header))
         || !hasAnswerKey
         || headers.some((header) => !acceptedHeaders.includes(header))) {
-        throw new Error(`Kolom CSV tidak sesuai. Gunakan header: ${csvHeaders.join(', ')}. Kunci checkbox dipisahkan dengan tanda |.`);
+        return {
+            questions: [],
+            lineNumbers: [],
+            totalRows: records.length - 1,
+            errors: [{
+                line: records[0].line,
+                message: `Kolom CSV tidak sesuai. Gunakan header: ${csvHeaders.join(', ')}. Kunci checkbox dipisahkan dengan tanda |.`,
+            }],
+        };
     }
 
     const headerIndexes = Object.fromEntries(headers.map((header, index) => [header, index]));
+    const questions = [];
+    const lineNumbers = [];
+    const errors = [];
 
-    return records.slice(1).map((values, index) => {
+    records.slice(1).forEach(({ values, line }) => {
         if (values.length !== headers.length) {
-            throw new Error(`Jumlah kolom pada baris ${index + 2} tidak sesuai dengan template.`);
+            errors.push({ line, message: 'Jumlah kolom pada baris ini tidak sesuai dengan template.' });
+            return;
         }
 
         const value = (name) => (values[headerIndexes[name]] ?? '').trim();
         const formatValue = value('question_format');
         const format = formatValue ? normalizeQuestionFormat(formatValue) : 'multiple_choice';
         if (!format) {
-            throw new Error(`Format soal pada baris ${index + 2} tidak dikenal. Gunakan Pilihan ganda, Checkbox, atau Benar/Salah.`);
+            errors.push({ line, message: 'Format soal tidak dikenal. Gunakan Pilihan ganda, Checkbox, atau Benar/Salah.' });
+            return;
         }
 
         const correctKeys = value('correct_keys')
@@ -100,18 +142,70 @@ export function parseCsv(source) {
         const options = {
             A: value('option_a'),
             B: value('option_b'),
-            C: value('option_c'),
         };
+        if (value('option_c')) options.C = value('option_c');
         if (value('option_d')) options.D = value('option_d');
+        if (format === 'true_false') {
+            options.A = 'Benar';
+            options.B = 'Salah';
+            delete options.C;
+            delete options.D;
+        }
 
-        return {
+        const question = {
             question_text: value('question_text'),
             question_format: format,
             options,
             correct_keys: correctKeys,
             explanation: value('explanation'),
         };
+        const rowErrors = validateCsvQuestion(question, minimumOptions);
+        if (rowErrors.length) {
+            errors.push(...rowErrors.map((message) => ({ line, message })));
+            return;
+        }
+
+        questions.push(question);
+        lineNumbers.push(line);
     });
+
+    return { questions, lineNumbers, totalRows: records.length - 1, errors };
+}
+
+// PS-16: mirror the configured answer-option and key shape for the CSV preview.
+function validateCsvQuestion(question, minimumOptions) {
+    const errors = [];
+    const optionKeys = Object.keys(question.options);
+    const answerKeys = question.correct_keys;
+
+    if (!question.question_text.trim()) errors.push('Teks soal wajib diisi.');
+    if (!question.explanation.trim()) errors.push('Pembahasan wajib diisi.');
+    if ((question.question_text.match(/<img\b/gi) ?? []).length > 5
+        || (question.explanation.match(/<img\b/gi) ?? []).length > 5) {
+        errors.push('Teks soal atau pembahasan maksimal berisi 5 gambar.');
+    }
+    if (question.question_format !== 'true_false') {
+        if (optionKeys.length < minimumOptions) {
+            errors.push(`Pilihan jawaban harus memiliki minimal ${minimumOptions} opsi.`);
+        }
+        if (optionKeys.some((key, index) => key !== ['A', 'B', 'C', 'D'][index])
+            || Object.values(question.options).some((option) => !option.trim())) {
+            errors.push('Pilihan jawaban harus berurutan dari A dan tidak boleh ada yang kosong.');
+        }
+        if (Object.values(question.options).some((option) => option.length > 255)) {
+            errors.push('Pilihan jawaban maksimal 255 karakter.');
+        }
+    }
+    if (!answerKeys.length || answerKeys.some((key) => !optionKeys.includes(key))) {
+        errors.push('Kunci jawaban harus sesuai dengan pilihan yang tersedia.');
+    }
+    if (answerKeys.length > 4) errors.push('Kunci jawaban maksimal 4 pilihan.');
+    if (new Set(answerKeys).size !== answerKeys.length) errors.push('Kunci jawaban tidak boleh dipilih lebih dari sekali.');
+    if (question.question_format !== 'checkbox' && answerKeys.length !== 1) {
+        errors.push('Pilih tepat satu kunci jawaban untuk format ini.');
+    }
+
+    return errors;
 }
 
 function downloadCsvTemplate() {
@@ -178,14 +272,14 @@ function syncQuestionFormat(question) {
 
 }
 
-function initializeQuestionEditor(root, questions, validationErrors) {
+function initializeQuestionEditor(root, questions, validationErrors, sourceLines = []) {
     const form = root.querySelector('[data-question-bulk-form]');
     const list = form.querySelector('[data-question-list]');
     const template = form.querySelector('[data-question-template]');
     const message = root.querySelector('[data-question-import-message]');
     let nextIndex = 0;
 
-    function appendCard(question = {}, errors = {}, sourceIndex = nextIndex) {
+    function appendCard(question = {}, errors = {}, sourceIndex = nextIndex, sourceLine = null) {
         const index = nextIndex;
         nextIndex += 1;
         const wrapper = document.createElement('div');
@@ -215,6 +309,13 @@ function initializeQuestionEditor(root, questions, validationErrors) {
             element.classList.remove('hidden');
         });
         card.dataset.questionIndex = String(index);
+        if (sourceLine) {
+            const lineInput = document.createElement('input');
+            lineInput.type = 'hidden';
+            lineInput.name = `csv_lines[${index}]`;
+            lineInput.value = String(sourceLine);
+            card.append(lineInput);
+        }
         list.append(card);
         initializeQuestionTextEditors(card);
         syncQuestionFormat(card);
@@ -238,6 +339,7 @@ function initializeQuestionEditor(root, questions, validationErrors) {
                     const updated = value
                         .replace(`questions[${previousIndex}]`, `questions[${index}]`)
                         .replace(`questions.${previousIndex}.`, `questions.${index}.`)
+                        .replace(`csv_lines[${previousIndex}]`, `csv_lines[${index}]`)
                         .replace(`question-${previousIndex}-`, `question-${index}-`);
                     element.setAttribute(attribute, updated);
                 });
@@ -286,10 +388,40 @@ function initializeQuestionEditor(root, questions, validationErrors) {
     });
 
     questions.forEach((question, index) => {
-        appendCard(question, validationErrors[index] ?? {}, index);
+        appendCard(question, validationErrors[index] ?? {}, index, sourceLines[index] ?? null);
     });
 
     return { appendCard, list };
+}
+
+// FR-A05, FR-A11, PS-30: selection controls are scoped to one question list.
+function initializeBulkQuestionSelection() {
+    document.querySelectorAll('[data-question-selection]').forEach((section) => {
+        const form = section.querySelector('[data-bulk-delete-form]');
+        if (!form) return;
+        const checkboxes = [...section.querySelectorAll('[data-question-selection-item]')];
+        const selectAll = form.querySelector('[data-select-all-questions]');
+        const deleteButton = form.querySelector('[data-delete-selected]');
+
+        const updateSelection = () => {
+            const selectedCount = checkboxes.filter((checkbox) => checkbox.checked).length;
+            deleteButton.disabled = selectedCount === 0;
+            deleteButton.textContent = `Hapus terpilih (${selectedCount})`;
+            selectAll.checked = checkboxes.length > 0 && selectedCount === checkboxes.length;
+            selectAll.indeterminate = selectedCount > 0 && selectedCount < checkboxes.length;
+        };
+
+        selectAll.addEventListener('change', () => {
+            checkboxes.forEach((checkbox) => { checkbox.checked = selectAll.checked; });
+            updateSelection();
+        });
+        checkboxes.forEach((checkbox) => checkbox.addEventListener('change', updateSelection));
+        form.addEventListener('submit', (event) => {
+            const selectedCount = checkboxes.filter((checkbox) => checkbox.checked).length;
+            if (!selectedCount || !window.confirm(`Hapus ${selectedCount} soal?`)) event.preventDefault();
+        });
+        updateSelection();
+    });
 }
 
 function validationErrorsByQuestion(errors) {
@@ -324,6 +456,7 @@ export function initializeQuestionBank() {
         const validationErrors = validationErrorsByQuestion(readJson(editor, '[data-question-validation-errors]'));
         const questionEditor = initializeQuestionEditor(editor, initialQuestions, validationErrors);
         const message = bank.querySelector('[data-question-import-message]');
+        initializeBulkQuestionSelection();
 
         if (bank.dataset.clearImport === 'true') {
             try {
@@ -346,8 +479,18 @@ export function initializeQuestionBank() {
             modal.showModal();
         }
 
-        bank.querySelector('[data-download-csv-template]').addEventListener('click', downloadCsvTemplate);
         const csvInput = bank.querySelector('[data-question-csv]');
+        bank.querySelector('[data-download-csv-template]').addEventListener('click', downloadCsvTemplate);
+        const modeDialog = bank.querySelector('[data-csv-mode-dialog]');
+        bank.querySelector('[data-open-csv-mode]')?.addEventListener('click', () => modeDialog.showModal());
+        modeDialog?.querySelectorAll('[data-close-csv-mode]').forEach((button) => {
+            button.addEventListener('click', () => modeDialog.close());
+        });
+        modeDialog?.querySelector('[data-choose-csv]')?.addEventListener('click', () => {
+            csvInput.dataset.selectedMode = modeDialog.querySelector('[name="csv_import_mode"]:checked').value;
+            modeDialog.close();
+            csvInput.click();
+        });
         csvInput.addEventListener('change', async () => {
             const file = csvInput.files?.[0];
             csvInput.value = '';
@@ -357,9 +500,9 @@ export function initializeQuestionBank() {
                 return;
             }
 
-            let questions;
+            let parsed;
             try {
-                questions = parseCsv(await file.text());
+                parsed = parseCsv(await file.text(), Number(bank.dataset.minimumQuestionOptions));
             } catch (error) {
                 showMessage(message, error.message, true);
                 return;
@@ -368,9 +511,12 @@ export function initializeQuestionBank() {
             try {
                 sessionStorage.setItem(storageKey, JSON.stringify({
                     fileName: file.name,
-                    questions,
+                    ...parsed,
+                    mode: csvInput.dataset.selectedMode ?? 'append',
                 }));
-                window.location.assign(csvInput.dataset.importUrl);
+                const url = new URL(csvInput.dataset.importUrl, window.location.origin);
+                url.searchParams.set('mode', csvInput.dataset.selectedMode ?? 'append');
+                window.location.assign(url);
             } catch {
                 showMessage(message, 'Data CSV tidak dapat disimpan sementara di browser. Periksa ruang penyimpanan lalu coba lagi.', true);
             }
@@ -384,7 +530,9 @@ export function initializeQuestionImportPage() {
         const storageKey = page.dataset.storageKey;
         const editor = page.querySelector('[data-question-editor]');
         const initialQuestions = asQuestionList(readJson(editor, '[data-question-initial-input]'));
-        const validationErrors = validationErrorsByQuestion(readJson(editor, '[data-question-validation-errors]'));
+        const rawValidationErrors = readJson(editor, '[data-question-validation-errors]');
+        const validationErrors = validationErrorsByQuestion(rawValidationErrors);
+        const oldSourceLines = asQuestionList(readJson(editor, '[data-question-source-lines]'));
         let importedBatch = null;
         let storageError = false;
 
@@ -395,15 +543,34 @@ export function initializeQuestionImportPage() {
         }
 
         const questions = initialQuestions.length ? initialQuestions : importedBatch?.questions ?? [];
-        const { list } = initializeQuestionEditor(editor, questions, validationErrors);
+        const sourceLines = initialQuestions.length ? oldSourceLines : importedBatch?.lineNumbers ?? [];
+        const { list } = initializeQuestionEditor(editor, questions, validationErrors, sourceLines);
         const message = page.querySelector('[data-question-import-message]');
         const submitButton = page.querySelector('[data-save-imported-questions]');
+        const fileCount = page.querySelector('[data-preview-file-count]');
+        const errorCount = page.querySelector('[data-preview-error-count]');
+        const result = page.querySelector('[data-preview-result]');
+        const errorsList = page.querySelector('[data-preview-errors]');
+        const warning = page.querySelector('[data-preview-warning]');
+        const importMode = page.dataset.importMode ?? importedBatch?.mode ?? 'append';
+        const existingCount = Number(page.dataset.currentCount ?? 0);
+        const parserErrors = importedBatch?.errors ?? [];
+        const serverErrors = [];
+
+        Object.entries(rawValidationErrors).forEach(([key, messages]) => {
+            const match = key.match(/^questions\.(\d+)\./);
+            if (!match) return;
+            const index = Number(match[1]);
+            const line = sourceLines[index] ?? index + 2;
+            messages.forEach((text) => serverErrors.push({ line, message: text }));
+        });
 
         if (importedBatch?.fileName) {
-            page.querySelector('[data-import-file-name]').textContent = `${importedBatch.fileName} · ${questions.length} soal`;
+            page.querySelector('[data-import-file-name]').textContent =
+                `${importedBatch.fileName} · mode ${importMode === 'replace' ? 'Ganti semua' : 'Tambahkan ke soal yang ada'}`;
         }
 
-        if (questions.length === 0) {
+        if (!importedBatch && questions.length === 0) {
             showMessage(message, 'Data CSV tidak ditemukan. Kembali ke bank soal lalu pilih file CSV lagi.', true);
             submitButton.disabled = true;
             submitButton.classList.add('cursor-not-allowed', 'opacity-50');
@@ -422,6 +589,94 @@ export function initializeQuestionImportPage() {
         if (storageError) {
             showMessage(message, 'Penyimpanan sementara browser tidak tersedia. Kembali lalu pilih ulang file CSV.', true);
         }
+
+        const normalizeQuestionText = (text) => {
+            const parsed = new DOMParser().parseFromString(text, 'text/html');
+            return (parsed.body.textContent ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+        };
+        const existingQuestions = readJson(page, '[data-existing-question-texts]');
+        const duplicateCount = importMode === 'append'
+            ? (importedBatch?.questions ?? [])
+                .filter((question) => {
+                    const text = normalizeQuestionText(question.question_text);
+                    return text && existingQuestions.some((existing) => normalizeQuestionText(existing) === text);
+                }).length
+            : 0;
+
+        const updateSummary = () => {
+            const currentQuestions = list.querySelectorAll('[data-question-card]').length;
+            const totalRows = importedBatch?.totalRows ?? currentQuestions;
+            const rowErrors = [...parserErrors, ...serverErrors];
+            const distinctErrorRows = new Set(rowErrors.map((error) => error.line));
+            const finalCount = importMode === 'replace' ? currentQuestions : existingCount + currentQuestions;
+            const isUnitQuiz = page.dataset.questionKind === 'quiz';
+            const unitCountInvalid = isUnitQuiz && (finalCount < 3 || finalCount > 5);
+
+            fileCount.textContent = String(totalRows);
+            errorCount.textContent = String(distinctErrorRows.size);
+            if (unitCountInvalid) {
+                result.textContent = `Hasil ${finalCount} soal; kuis unit harus 3–5 soal.`;
+                result.classList.add('text-rose-800');
+                result.classList.remove('text-slate-900');
+            } else {
+                result.textContent = importMode === 'replace'
+                    ? `${existingCount} soal lama akan dihapus dan diganti ${currentQuestions} soal baru`
+                    : `Total menjadi ${finalCount} soal`;
+                result.classList.remove('text-rose-800');
+                result.classList.add('text-slate-900');
+            }
+
+            errorsList.replaceChildren();
+            rowErrors.forEach((error) => {
+                const item = document.createElement('li');
+                item.textContent = `Baris ${error.line}: ${error.message}`;
+                errorsList.append(item);
+            });
+            errorsList.classList.toggle('hidden', rowErrors.length === 0);
+
+            const warnings = [];
+            if (duplicateCount > 0) {
+                warnings.push(`${duplicateCount} soal tampak sama dengan soal yang sudah ada, tetap tambahkan?`);
+            }
+            if (page.dataset.questionKind === 'test' && (finalCount < 10 || finalCount > 20)) {
+                warnings.push(`Rekomendasi bank soal 10–20 soal; hasil akhir ${finalCount} soal. Ini hanya peringatan.`);
+            }
+            warning.textContent = warnings.join(' ');
+            warning.classList.toggle('hidden', warnings.length === 0);
+
+            const cannotImport = !importedBatch || currentQuestions === 0
+                || parserErrors.length > 0 || unitCountInvalid;
+            submitButton.disabled = cannotImport;
+            submitButton.classList.toggle('cursor-not-allowed', cannotImport);
+            submitButton.classList.toggle('opacity-50', cannotImport);
+        };
+
+        page.addEventListener('input', updateSummary);
+        page.addEventListener('change', updateSummary);
+        page.addEventListener('click', (event) => {
+            if (event.target.closest('[data-add-question], [data-remove-question]')) {
+                window.setTimeout(updateSummary, 0);
+            }
+        });
+        editor.querySelector('[data-question-bulk-form]').addEventListener('submit', (event) => {
+            const currentQuestions = list.querySelectorAll('[data-question-card]').length;
+            const finalCount = importMode === 'replace' ? currentQuestions : existingCount + currentQuestions;
+            if (parserErrors.length > 0 || currentQuestions === 0
+                || (page.dataset.questionKind === 'quiz' && (finalCount < 3 || finalCount > 5))) {
+                event.preventDefault();
+                return;
+            }
+            if (importMode === 'replace'
+                && !window.confirm(`${existingCount} soal lama akan dihapus dan diganti ${currentQuestions} soal baru. Lanjutkan?`)) {
+                event.preventDefault();
+                return;
+            }
+            if (duplicateCount > 0
+                && !window.confirm(`${duplicateCount} soal tampak sama dengan soal yang sudah ada, tetap tambahkan?`)) {
+                event.preventDefault();
+            }
+        });
+        updateSummary();
 
         if (initialQuestions.length && list.children.length) {
             list.querySelector('[data-question-text]')?.focus({ preventScroll: true });
