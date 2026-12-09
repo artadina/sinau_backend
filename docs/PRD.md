@@ -325,10 +325,14 @@ Quality Gate berikut dijalankan di server saat Admin mengajukan modul; kegagalan
 | PS-14 | Bank soal Pre-test dan Post-test masing-masing minimal 10 soal. |
 | PS-15 | Setiap soal memiliki pembahasan. |
 | PS-16 | Setiap soal memiliki minimal 2 opsi dan kunci jawaban yang ada dalam opsi; pilihan ganda memiliki tepat satu kunci jawaban. |
-| PS-17 | Soal yang dinormalisasi tidak boleh duplikat dalam satu modul. |
+| PS-17 | Dicabut: soal pre-test dan post-test boleh sama; kemiripan hanya menjadi peringatan lunak saat pratinjau impor CSV. |
 | PS-18 | Tanggal mulai dan akhir periode aktif wajib diisi. |
 | PS-19 | Periode aktif 30 hari hingga 12 bulan. |
 | PS-20 | Tanggal mulai tidak boleh sebelum tanggal persetujuan. |
+
+Antrean review mengurutkan pengajuan berdasarkan urgensi tanggal `active_from` pada kalender WIB: tanggal terlewat paling lama lebih dahulu, lalu tayang hari ini berdasarkan `submitted_at`, kemudian tanggal mendatang terdekat. Label urgensi dan filter tidak mengubah penanda SLA tiga hari kerja. Pengajuan perpanjangan berada pada tab terpisah dan diurutkan menurut akhir periode aktif terdekat. Jika tanggal mulai sudah terlewat saat disetujui, modul mulai tayang pada tanggal persetujuan dan tanggal akhir tetap; persetujuan diblokir dan catatan revisi otomatis diwajibkan bila sisa periode kurang dari 30 hari atau sudah berakhir.
+
+Pengelolaan soal pada status draft dan perlu revisi mendukung hapus massal. Impor CSV mempertahankan mode tambah sebagai pilihan awal dan menyediakan mode ganti semua dengan pratinjau serta konfirmasi sebelum perubahan; validasi seluruh baris dan batas akhir 3–5 soal kuis unit dilakukan secara transaksional. Bank Pre-test/Post-test tidak memiliki batas atas impor, tetapi 10–20 soal merupakan rekomendasi. Jika penggantian bank mengurangi jumlah soal di bawah pengaturan tes, jumlah soal tes otomatis diturunkan agar tidak melebihi isi bank.
 
 | Kode | Proses dan keputusan |
 |---|---|

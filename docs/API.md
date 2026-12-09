@@ -727,11 +727,11 @@ Semua endpoint di bagian ini butuh token Learner dan consent. Tanpa consent, res
 | `POST` | `/api/modules/{module}/tests/{type}/start` | Memulai atau melanjutkan satu pengerjaan milik Learner; pre hanya satu selesai, post dapat mulai ulang | FR-L22, FR-L23, AB-05; AC-21, AC-29 |
 | `PUT` | `/api/test-attempts/{attempt}/answers` | Autosave satu atau beberapa jawaban milik pengerjaan itu | FR-L22, AB-17; AC-21 |
 | `POST` | `/api/test-attempts/{attempt}/finish` | Menyelesaikan pengerjaan, menghitung skor di server dalam satu transaksi | FR-L20, FR-L22, NFR-09; AC-22, AC-28 |
-| `GET` | `/api/test-attempts/{attempt}/result` | Hasil lengkap beserta kunci dan pembahasan hanya setelah selesai | FR-L20, FR-L21; AC-28 |
+| `GET` | `/api/test-attempts/{attempt}/result` | Hasil setelah selesai; kunci dan pembahasan hanya untuk post-test | FR-L20, FR-L21; AC-28 |
 | `GET` | `/api/units/{unit}/quiz` | Memuat kuis 3–5 soal milik unit | FR-L28; AC-24, AC-25 |
 | `POST` | `/api/units/{unit}/quiz/submit` | Mengirim semua jawaban kuis sekali jalan dan menyimpan satu attempt latihan | FR-L29, FR-L30, AB-04; AC-25, AC-26 |
 
-`type` selain `pre` atau `post` ditolak `404`. Modul draft/tidak aktif menghasilkan `404`. Semua soal sebelum tes selesai atau kuis sebelum submit hanya memuat `id`, `question_text`, `question_format`, `options`, dan posisi soal. Field `correct_key`, `correct_keys`, dan `explanation` tidak boleh ada pada respons. Pembahasan dan kunci hanya ada pada hasil tes yang sudah selesai atau hasil submit kuis. Skor tes dan kuis dihitung dari jawaban yang diberikan; pilihan checkbox mendapat kredit parsial sesuai AB-17.
+`type` selain `pre` atau `post` ditolak `404`. Modul draft/tidak aktif menghasilkan `404`. Semua soal sebelum tes selesai atau kuis sebelum submit hanya memuat `id`, `question_text`, `question_format`, `options`, dan posisi soal. Field `correct_key`, `correct_keys`, dan `explanation` tidak boleh ada pada respons sebelum submit. Hasil pre-test tetap menyertakan skor tetapi tidak membocorkan kunci, pembahasan, atau status benar per soal. Pembahasan dan kunci hanya ada pada hasil post-test yang sudah selesai atau hasil submit kuis. Skor tes dan kuis dihitung dari jawaban yang diberikan; pilihan checkbox mendapat kredit parsial sesuai AB-17.
 
 ### GET /api/modules/{module}/tests/{type}
 
