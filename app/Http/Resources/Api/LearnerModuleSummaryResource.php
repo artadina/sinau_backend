@@ -7,7 +7,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class LearnerModuleSummaryResource extends JsonResource
 {
-    // FR-L08, AC-14: expose only published-module metadata and the current Learner's progress.
+    // FR-L08, FR-L37, AC-14, AC-65: expose published-module metadata and step progress.
     public function toArray(Request $request): array
     {
         return [
@@ -20,6 +20,11 @@ class LearnerModuleSummaryResource extends JsonResource
             'active_unit_count' => (int) $this->active_unit_count,
             'estimated_duration' => (int) ($this->estimated_duration ?? 0),
             'progress_percentage' => (int) $this->progress_percentage,
+            'progress' => [
+                'completed_steps' => (int) $this->progress_summary['completed_steps'],
+                'total_steps' => (int) $this->progress_summary['total_steps'],
+                'position_label' => $this->progress_summary['position_label'],
+            ],
         ];
     }
 }

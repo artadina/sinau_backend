@@ -7,7 +7,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class LearnerModuleUnitResource extends JsonResource
 {
-    // FR-L09, AC-14: list only active units and their owner-specific completion state.
+    // FR-L09, FR-L39, AC-14, AC-68: list active-unit state and authorized reading download capability.
     public function toArray(Request $request): array
     {
         return [
@@ -15,6 +15,7 @@ class LearnerModuleUnitResource extends JsonResource
             'title' => $this->title,
             'sequence_order' => $this->sequence_order,
             'status' => $this->learner_status,
+            'can_download' => (bool) ($this->can_download ?? false),
         ];
     }
 }

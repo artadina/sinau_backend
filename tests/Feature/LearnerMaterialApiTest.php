@@ -9,6 +9,7 @@ use App\Models\Unit;
 use App\Models\User;
 use Database\Seeders\DemoHistorySeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
@@ -42,7 +43,10 @@ class LearnerMaterialApiTest extends TestCase
             ->assertJsonPath('data.0.id', $published->id)
             ->assertJsonPath('data.0.active_unit_count', 2)
             ->assertJsonPath('data.0.estimated_duration', 300)
-            ->assertJsonPath('data.0.progress_percentage', 50);
+            ->assertJsonPath('data.0.progress_percentage', 25)
+            ->assertJsonPath('data.0.progress.completed_steps', 1)
+            ->assertJsonPath('data.0.progress.total_steps', 4)
+            ->assertJsonPath('data.0.progress.position_label', 'Menunggu pre-test');
     }
 
     // FR-L08, AC-14: cover paths stay relative so mobile resolves them against its API host.
@@ -145,7 +149,13 @@ class LearnerMaterialApiTest extends TestCase
 
         $this->withToken($this->token($learner))->getJson("/api/modules/{$module->id}")
             ->assertOk()
-            ->assertJsonPath('data.progress_percentage', 33)
+            ->assertJsonPath('data.progress_percentage', 60)
+            ->assertJsonPath('data.progress.completed_steps', 3)
+            ->assertJsonPath('data.progress.total_steps', 5)
+            ->assertJsonPath('data.progress.position_label', 'Unit 2 dari 3')
+            ->assertJsonPath('data.progress.steps.0.status', 'selesai')
+            ->assertJsonPath('data.progress.steps.1.status', 'selesai')
+            ->assertJsonPath('data.progress.steps.4.status', 'selesai')
             ->assertJsonPath('data.pre_test.status', 'selesai')
             ->assertJsonPath('data.post_test.status', 'terkunci')
             ->assertJsonPath('data.units.0.status', 'selesai')
@@ -241,7 +251,7 @@ class LearnerMaterialApiTest extends TestCase
 
         $this->withToken($token)->postJson("/api/units/{$second->id}/complete")
             ->assertOk()
-            ->assertJsonPath('data.module_progress_percentage', 100)
+            ->assertJsonPath('data.module_progress_percentage', 75)
             ->assertJsonPath('data.next_unit', null);
         $this->withToken($token)->postJson("/api/units/{$second->id}/complete")
             ->assertOk()
@@ -251,6 +261,66 @@ class LearnerMaterialApiTest extends TestCase
         $this->withToken($token)->getJson('/api/home')
             ->assertOk()
             ->assertJsonPath('data.continue_learning.unit_id', $second->id);
+    }
+
+    // FR-L37, AC-65: calculate the complete test/unit sequence and recalculate after unit changes.
+    public function test_step_progress_is_stable_through_quiz_rollback_and_recalculates_when_units_change(): void
+    {
+        $learner = $this->learner();
+        $module = $this->module();
+        $first = $this->unit($module, 1);
+        $second = $this->unit($module, 2);
+        $this->completePreTest($learner, $module);
+        DB::table('learner_unit_progress')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $first->id,
+            'last_video_pos' => 300,
+            'is_completed' => true,
+            'updated_at' => now(),
+        ]);
+        $token = $this->token($learner);
+
+        $this->withToken($token)->getJson('/api/modules')
+            ->assertOk()
+            ->assertJsonPath('data.0.progress_percentage', 50)
+            ->assertJsonPath('data.0.progress.position_label', 'Unit 2 dari 2');
+
+        DB::table('unit_quiz_attempts')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $first->id,
+            'score' => 20,
+            'completed_at' => now(),
+        ]);
+        $this->withToken($token)->getJson("/api/modules/{$module->id}")
+            ->assertOk()
+            ->assertJsonPath('data.progress_percentage', 50)
+            ->assertJsonPath('data.progress.position_label', 'Unit 2 dari 2');
+
+        DB::table('learner_unit_progress')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $second->id,
+            'last_video_pos' => 300,
+            'is_completed' => true,
+            'updated_at' => now(),
+        ]);
+        $this->withToken($token)->getJson("/api/modules/{$module->id}")
+            ->assertOk()
+            ->assertJsonPath('data.progress_percentage', 75)
+            ->assertJsonPath('data.progress.position_label', 'Menunggu post-test');
+
+        $this->completePreTest($learner, $module, 'post');
+        $this->withToken($token)->getJson("/api/modules/{$module->id}")
+            ->assertOk()
+            ->assertJsonPath('data.progress_percentage', 100)
+            ->assertJsonPath('data.progress.position_label', 'Selesai');
+
+        $third = $this->unit($module, 3);
+        $this->withToken($token)->getJson('/api/modules')
+            ->assertOk()
+            ->assertJsonPath('data.0.progress_percentage', 80)
+            ->assertJsonPath('data.0.progress.total_steps', 5)
+            ->assertJsonPath('data.0.progress.position_label', 'Unit 3 dari 3');
+        $this->assertNotSame($first->id, $third->id);
     }
 
     // AB-09, FR-S03: progress and continuation never leak from another Learner.
@@ -276,7 +346,7 @@ class LearnerMaterialApiTest extends TestCase
             ->assertJsonPath('data.is_completed', false);
         $this->withToken($this->token($learnerA))->getJson("/api/modules/{$module->id}")
             ->assertOk()
-            ->assertJsonPath('data.progress_percentage', 0)
+            ->assertJsonPath('data.progress_percentage', 33)
             ->assertJsonPath('data.units.0.status', 'belum');
         $this->withToken($this->token($learnerA))->getJson('/api/home')
             ->assertOk()
@@ -421,8 +491,8 @@ class LearnerMaterialApiTest extends TestCase
 
     private function module(
         string $status = 'published',
-        ?\Illuminate\Support\Carbon $activeFrom = null,
-        ?\Illuminate\Support\Carbon $activeUntil = null,
+        ?Carbon $activeFrom = null,
+        ?Carbon $activeUntil = null,
     ): Module {
         $admin = User::factory()->create(['role' => Role::Admin->value]);
 
