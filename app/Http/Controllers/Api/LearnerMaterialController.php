@@ -7,23 +7,25 @@ use App\Http\Requests\Api\UpdateUnitProgressRequest;
 use App\Http\Resources\Api\LearnerHomeResource;
 use App\Http\Resources\Api\LearnerModuleDetailResource;
 use App\Http\Resources\Api\LearnerModuleSummaryResource;
-use App\Http\Resources\Api\LearnerUnitProgressResource;
 use App\Http\Resources\Api\LearnerUnitCompletionResource;
+use App\Http\Resources\Api\LearnerUnitProgressResource;
 use App\Http\Resources\Api\LearnerUnitResource;
 use App\Models\Module;
 use App\Models\Unit;
+use App\Services\LearnerModuleProgressService;
 use App\Services\MaterialHtmlSanitizer;
 use App\Services\VideoUrlParser;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Collection;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class LearnerMaterialController extends Controller
 {
-    // FR-L08, AB-08, AC-14: aggregate published module metadata and owner progress without N+1 queries.
-    public function index(Request $request)
+    // FR-L08, FR-L37, AB-08, AC-14, AC-65: aggregate module metadata and owner progress without N+1 queries.
+    public function index(Request $request, LearnerModuleProgressService $moduleProgress)
     {
         $modules = Module::query()
             ->published()
@@ -38,76 +40,48 @@ class LearnerMaterialController extends Controller
             ->orderBy('id')
             ->get();
 
-        $completedByModule = DB::table('learner_unit_progress as progress')
-            ->join('units', 'units.id', '=', 'progress.unit_id')
-            ->where('progress.user_id', $request->user()->id)
-            ->where('progress.is_completed', true)
-            ->where('units.is_active', true)
-            ->whereIn('units.module_id', $modules->modelKeys())
-            ->groupBy('units.module_id')
-            ->selectRaw('units.module_id, COUNT(*) as completed_count')
-            ->pluck('completed_count', 'module_id');
-
-        $modules->each(function (Module $module) use ($completedByModule): void {
-            $activeCount = (int) $module->active_unit_count;
-            $completedCount = (int) ($completedByModule[$module->id] ?? 0);
-            $module->setAttribute(
-                'progress_percentage',
-                $activeCount === 0 ? 0 : (int) round($completedCount / $activeCount * 100),
-            );
+        $progressByModule = $moduleProgress->summaries($modules, (int) $request->user()->id);
+        $modules->each(function (Module $module) use ($progressByModule): void {
+            $summary = $progressByModule[$module->id];
+            $module->setAttribute('progress_percentage', $summary['progress_percentage']);
+            $module->setAttribute('progress_summary', $summary);
         });
 
         return LearnerModuleSummaryResource::collection($modules);
     }
 
-    // FR-L09, AB-03, AC-14: hide unavailable modules and aggregate the Learner's module state.
-    public function showModule(Request $request, Module $module): LearnerModuleDetailResource
-    {
+    // FR-L09, FR-L37, FR-L39, AB-03, AC-14, AC-65, AC-68: aggregate module state and download capability.
+    public function showModule(
+        Request $request,
+        Module $module,
+        LearnerModuleProgressService $moduleProgress,
+    ): LearnerModuleDetailResource {
         abort_unless(Module::published()->whereKey($module->id)->exists(), 404);
 
         $module->load([
             'units' => fn ($query) => $query->where('is_active', true)->orderBy('sequence_order'),
         ]);
-        $unitIds = $module->units->modelKeys();
-        $progressByUnit = DB::table('learner_unit_progress')
-            ->where('user_id', $request->user()->id)
-            ->whereIn('unit_id', $unitIds)
-            ->get()
-            ->keyBy('unit_id');
-
-        $completedCount = 0;
-        $module->units->each(function (Unit $unit) use ($progressByUnit, &$completedCount): void {
-            $progress = $progressByUnit->get($unit->id);
-            $completed = (bool) ($progress?->is_completed ?? false);
-            $completedCount += (int) $completed;
-            $unit->setAttribute(
-                'learner_status',
-                $completed ? 'selesai' : ($progress === null ? 'belum' : 'sedang'),
-            );
+        $summary = $moduleProgress->summaries(
+            new Collection([$module]),
+            (int) $request->user()->id,
+        )[$module->id];
+        $unitSteps = collect($summary['steps'])->where('type', 'unit')->keyBy('unit_id');
+        $canDownload = $summary['pre_test_status'] === 'selesai'
+            && $module->units->isNotEmpty();
+        $module->units->each(function (Unit $unit) use ($unitSteps, $canDownload): void {
+            $unit->setAttribute('learner_status', $unitSteps->get($unit->id)['status']);
+            $unit->setAttribute('can_download', $canDownload);
         });
 
-        $attempts = DB::table('test_attempts')
-            ->where('user_id', $request->user()->id)
-            ->where('module_id', $module->id)
-            ->whereIn('type', ['pre', 'post'])
-            ->get(['type', 'completed_at'])
-            ->groupBy('type');
-
-        $allUnitsCompleted = $module->units->isNotEmpty()
-            && $completedCount === $module->units->count();
-
+        $module->setAttribute('progress_percentage', $summary['progress_percentage']);
+        $module->setAttribute('progress_summary', $summary);
+        $module->setAttribute('pre_test_status', $summary['pre_test_status']);
+        $module->setAttribute('post_test_status', $summary['post_test_status']);
+        $module->setAttribute('can_download_all', $canDownload);
+        $latestReadingUpdate = $module->units()->max('reading_content_updated_at');
         $module->setAttribute(
-            'progress_percentage',
-            $module->units->isEmpty()
-                ? 0
-                : (int) round($completedCount / $module->units->count() * 100),
-        );
-        $module->setAttribute('pre_test_status', $this->testStatus($attempts->get('pre', collect())));
-        $module->setAttribute(
-            'post_test_status',
-            $allUnitsCompleted
-                ? $this->testStatus($attempts->get('post', collect()))
-                : 'terkunci',
+            'content_updated_at',
+            $latestReadingUpdate === null ? null : Carbon::parse($latestReadingUpdate),
         );
 
         return new LearnerModuleDetailResource($module);
@@ -179,9 +153,12 @@ class LearnerMaterialController extends Controller
         ]);
     }
 
-    // FR-L13, AC-17: complete once, recalculate module progress, and return the next active unit.
-    public function complete(Request $request, Unit $unit): JsonResponse
-    {
+    // FR-L13, FR-L37, AC-17, AC-65: complete once, recalculate module progress, and return the next active unit.
+    public function complete(
+        Request $request,
+        Unit $unit,
+        LearnerModuleProgressService $moduleProgress,
+    ): JsonResponse {
         $userId = (int) $request->user()->id;
         $this->ensureUnitAccessible($unit, $userId);
 
@@ -208,17 +185,8 @@ class LearnerMaterialController extends Controller
             }
         });
 
-        $activeUnitCount = Unit::query()
-            ->where('module_id', $unit->module_id)
-            ->where('is_active', true)
-            ->count();
-        $completedUnitCount = DB::table('learner_unit_progress as progress')
-            ->join('units', 'units.id', '=', 'progress.unit_id')
-            ->where('progress.user_id', $userId)
-            ->where('progress.is_completed', true)
-            ->where('units.module_id', $unit->module_id)
-            ->where('units.is_active', true)
-            ->count();
+        $module = Module::query()->whereKey($unit->module_id)->get();
+        $progressPercentage = $moduleProgress->summaries($module, $userId)[$unit->module_id]['progress_percentage'];
         $nextUnit = Unit::query()
             ->where('module_id', $unit->module_id)
             ->where('is_active', true)
@@ -231,9 +199,7 @@ class LearnerMaterialController extends Controller
             'data' => new LearnerUnitCompletionResource([
                 'unit_id' => $unit->id,
                 'is_completed' => true,
-                'module_progress_percentage' => $activeUnitCount === 0
-                    ? 0
-                    : (int) round($completedUnitCount / $activeUnitCount * 100),
+                'module_progress_percentage' => $progressPercentage,
                 'next_unit' => $nextUnit === null
                     ? null
                     : ['id' => $nextUnit->id, 'title' => $nextUnit->title],
@@ -322,15 +288,6 @@ class LearnerMaterialController extends Controller
         }
 
         return ['type' => 'file', 'url' => $unit->video_url];
-    }
-
-    private function testStatus(Collection $attempts): string
-    {
-        if ($attempts->contains(fn ($attempt): bool => $attempt->completed_at !== null)) {
-            return 'selesai';
-        }
-
-        return $attempts->isNotEmpty() ? 'sedang' : 'belum';
     }
 
     private function abortWithCode(int $status, string $code, string $message): never

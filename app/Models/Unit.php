@@ -17,6 +17,8 @@ class Unit extends Model
         'video_url',
         'duration',
         'reading_content',
+        // FR-L39, AC-70: existing readings remain null until a known content edit.
+        'reading_content_updated_at',
         'sequence_order',
         // FR-A08
         'is_active',
@@ -24,7 +26,10 @@ class Unit extends Model
 
     protected function casts(): array
     {
-        return ['is_active' => 'boolean'];
+        return [
+            'is_active' => 'boolean',
+            'reading_content_updated_at' => 'datetime',
+        ];
     }
 
     public function getDurationMinutesAttribute(): ?string

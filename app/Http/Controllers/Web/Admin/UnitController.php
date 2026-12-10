@@ -32,7 +32,7 @@ class UnitController extends Controller
         return view('admin.units.form', ['module' => $module, 'unit' => new Unit]);
     }
 
-    // FR-A03, FR-A04, AC-42
+    // FR-A03, FR-A04, FR-L39, AC-42, AC-70
     public function store(StoreUnitRequest $request, Module $module, MaterialHtmlSanitizer $sanitizer): RedirectResponse
     {
         $data = $request->validated();
@@ -41,7 +41,11 @@ class UnitController extends Controller
 
         $unit = DB::transaction(function () use ($module, $data, $readingContent, $sanitizer): Unit {
             $unit = $module->units()->create(array_merge($data, ['reading_content' => '']));
-            $unit->update(['reading_content' => $sanitizer->sanitize($readingContent, $unit)]);
+            $sanitizedContent = $sanitizer->sanitize($readingContent, $unit);
+            $unit->update([
+                'reading_content' => $sanitizedContent,
+                'reading_content_updated_at' => $sanitizedContent === '' ? null : now(),
+            ]);
 
             return $unit;
         });
@@ -66,6 +70,9 @@ class UnitController extends Controller
         $data = $request->validated();
         $data = $this->mapDurationToSeconds($data);
         $data['reading_content'] = $sanitizer->sanitize($data['reading_content'] ?? '', $unit);
+        if ($data['reading_content'] !== $unit->reading_content) {
+            $data['reading_content_updated_at'] = now();
+        }
 
         $unit->update($data);
         $this->deleteUnreferencedImages($unit, $data['reading_content']);
