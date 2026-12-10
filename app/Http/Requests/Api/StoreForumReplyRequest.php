@@ -12,12 +12,12 @@ class StoreForumReplyRequest extends ForumRequest
 
     protected function prepareForValidation(): void
     {
-        $this->trimText('content');
+        $this->sanitizeText('content');
     }
 
     public function rules(): array
     {
-        return ['content' => ['required', 'string', 'max:1000']];
+        return ['content' => ['required', 'string', 'max:'.config('forum.content_max_length')]];
     }
 
     public function attributes(): array

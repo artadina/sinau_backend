@@ -12,12 +12,12 @@ class StoreForumReportRequest extends ForumRequest
 
     protected function prepareForValidation(): void
     {
-        $this->trimText('reason');
+        $this->sanitizeText('reason');
     }
 
     public function rules(): array
     {
-        return ['reason' => ['required', 'string']];
+        return ['reason' => ['required', 'string', 'max:'.config('forum.content_max_length')]];
     }
 
     public function attributes(): array
@@ -30,6 +30,7 @@ class StoreForumReportRequest extends ForumRequest
         return [
             'reason.required' => ':attribute wajib diisi.',
             'reason.string' => ':attribute harus berupa teks.',
+            'reason.max' => ':attribute maksimal :max karakter.',
         ];
     }
 }

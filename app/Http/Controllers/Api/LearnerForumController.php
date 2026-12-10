@@ -12,13 +12,14 @@ use App\Http\Resources\Api\ForumTopicResource;
 use App\Models\ForumPost;
 use App\Models\ForumReport;
 use App\Models\Module;
+use App\Services\ForumReportNotificationService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class LearnerForumController extends Controller
 {
-    // FR-L31, FR-L34, AC-32: paginate topics newest first without loading replies individually.
+    // FR-L31, FR-L34, FR-L38, AC-32, AC-66: paginate readable topics newest first.
     public function index(Request $request, Module $module)
     {
         $topics = ForumPost::query()
@@ -38,10 +39,11 @@ class LearnerForumController extends Controller
     public function show(Request $request, ForumPost $post): JsonResponse
     {
         abort_unless($post->parent_id === null, 404);
-        $post->load(['author', 'unit']);
+        $post->load(['author', 'unit'])->loadCount('replies');
 
         $replies = $post->replies()
             ->with(['author', 'unit'])
+            ->withCount('replies')
             ->orderBy('created_at')
             ->orderBy('id')
             ->paginate($this->perPage($request))
@@ -86,13 +88,16 @@ class LearnerForumController extends Controller
     }
 
     // FR-L35, AC-34, EC-11: report content once, without hiding it from either role.
-    public function report(StoreForumReportRequest $request, ForumPost $post): JsonResponse
-    {
+    public function report(
+        StoreForumReportRequest $request,
+        ForumPost $post,
+        ForumReportNotificationService $notifications,
+    ): JsonResponse {
         if ($post->user_id === $request->user()->id) {
             return $this->reportRejected('Anda tidak dapat melaporkan posting milik sendiri.');
         }
 
-        $report = DB::transaction(function () use ($request, $post): ?ForumReport {
+        $report = DB::transaction(function () use ($request, $post, $notifications): ?ForumReport {
             ForumPost::query()->whereKey($post->id)->lockForUpdate()->firstOrFail();
 
             if (ForumReport::query()
@@ -102,12 +107,16 @@ class LearnerForumController extends Controller
                 return null;
             }
 
-            return ForumReport::query()->create([
+            $report = ForumReport::query()->create([
                 'post_id' => $post->id,
                 'reported_by' => $request->user()->id,
                 'reason' => $request->validated('reason'),
                 'status' => 'pending',
             ]);
+
+            $notifications->notifyAdmins($report);
+
+            return $report;
         });
 
         if ($report === null) {
@@ -121,16 +130,26 @@ class LearnerForumController extends Controller
     private function perPage(Request $request): int
     {
         $values = $request->validate(
-            ['per_page' => ['sometimes', 'integer', 'min:1', 'max:50']],
+            [
+                'page' => ['sometimes', 'integer', 'min:1'],
+                'per_page' => [
+                    'sometimes',
+                    'integer',
+                    'min:1',
+                    'max:'.config('forum.per_page_max'),
+                ],
+            ],
             [
                 'per_page.integer' => 'Jumlah per halaman harus berupa angka.',
                 'per_page.min' => 'Jumlah per halaman minimal :min.',
                 'per_page.max' => 'Jumlah per halaman maksimal :max.',
+                'page.integer' => 'Halaman harus berupa angka.',
+                'page.min' => 'Halaman minimal :min.',
             ],
-            ['per_page' => 'Jumlah per halaman'],
+            ['per_page' => 'Jumlah per halaman', 'page' => 'Halaman'],
         );
 
-        return (int) ($values['per_page'] ?? 15);
+        return (int) ($values['per_page'] ?? config('forum.per_page_default'));
     }
 
     // EC-11, FR-L35: return a localized validation-shaped rejection.

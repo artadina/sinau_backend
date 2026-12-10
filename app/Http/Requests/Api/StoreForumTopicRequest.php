@@ -15,7 +15,7 @@ class StoreForumTopicRequest extends ForumRequest
 
     protected function prepareForValidation(): void
     {
-        $this->trimText('content');
+        $this->sanitizeText('content');
     }
 
     public function rules(): array
@@ -24,7 +24,7 @@ class StoreForumTopicRequest extends ForumRequest
         $moduleId = $module instanceof Module ? $module->getKey() : $module;
 
         return [
-            'content' => ['required', 'string', 'max:1000'],
+            'content' => ['required', 'string', 'max:'.config('forum.content_max_length')],
             'unit_id' => [
                 'nullable',
                 'integer',

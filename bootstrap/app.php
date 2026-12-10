@@ -6,6 +6,7 @@ use App\Http\Middleware\EnsureLearnerConsent;
 use App\Http\Middleware\EnsureModuleOwner;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\RequireAdminPasswordChange;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -31,6 +32,14 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->render(function (AuthenticationException $exception, Request $request) {
+            if ($request->is('api/*')) {
+                return response()->json([
+                    'message' => 'Sesi login Anda sudah berakhir. Silakan login kembali.',
+                ], 401);
+            }
+        });
+
         $exceptions->render(function (ModelNotFoundException|NotFoundHttpException $exception, Request $request) {
             if ($request->is('api/*')) {
                 return response()->json([

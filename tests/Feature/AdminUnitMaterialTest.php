@@ -8,6 +8,7 @@ use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
@@ -42,6 +43,59 @@ class AdminUnitMaterialTest extends TestCase
             ->assertOk()
             ->assertSee('<strong>tebal</strong>', false)
             ->assertDontSee('alert(1)', false);
+    }
+
+    // FR-L39, AC-70: content freshness changes only when sanitized reading content changes.
+    public function test_reading_content_timestamp_is_stable_for_metadata_only_edits(): void
+    {
+        $admin = $this->admin();
+        $unit = $this->unit($admin);
+
+        try {
+            Carbon::setTestNow('2026-12-09 10:00:00');
+            $this->actingAs($admin)
+                ->put(route('admin.modules.units.update', [$unit->module, $unit]), [
+                    'title' => $unit->title,
+                    'learning_objective' => $unit->learning_objective,
+                    'video_url' => $unit->video_url,
+                    'duration_minutes' => $unit->duration_minutes,
+                    'sequence_order' => $unit->sequence_order,
+                    'reading_content' => '<p>Bacaan awal.</p>',
+                ])
+                ->assertRedirect();
+            $firstTimestamp = $unit->fresh()->reading_content_updated_at;
+            $this->assertSame('2026-12-09 10:00:00', $firstTimestamp->toDateTimeString());
+
+            Carbon::setTestNow('2026-12-09 10:01:00');
+            $this->put(route('admin.modules.units.update', [$unit->module, $unit]), [
+                'title' => 'Judul diperbarui',
+                'learning_objective' => $unit->learning_objective,
+                'video_url' => $unit->video_url,
+                'duration_minutes' => $unit->duration_minutes,
+                'sequence_order' => $unit->sequence_order,
+                'reading_content' => '<p>Bacaan awal.</p>',
+            ])->assertRedirect();
+            $this->assertSame(
+                $firstTimestamp->toDateTimeString(),
+                $unit->fresh()->reading_content_updated_at->toDateTimeString(),
+            );
+
+            Carbon::setTestNow('2026-12-09 10:02:00');
+            $this->put(route('admin.modules.units.update', [$unit->module, $unit]), [
+                'title' => 'Judul diperbarui',
+                'learning_objective' => $unit->learning_objective,
+                'video_url' => $unit->video_url,
+                'duration_minutes' => $unit->duration_minutes,
+                'sequence_order' => $unit->sequence_order,
+                'reading_content' => '<p>Bacaan baru.</p>',
+            ])->assertRedirect();
+            $this->assertSame(
+                '2026-12-09 10:02:00',
+                $unit->fresh()->reading_content_updated_at->toDateTimeString(),
+            );
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     // FR-A16, AC-47: Admin uploads are type-checked and stored outside the public disk.

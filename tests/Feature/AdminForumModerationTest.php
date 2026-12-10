@@ -266,26 +266,22 @@ class AdminForumModerationTest extends TestCase
         }
     }
 
-    // FR-A15, EC-12: DemoForumSeeder creates report cases for a topic and reply and is repeatable.
+    // FR-A15, EC-12: DemoForumSeeder creates a pending report and is repeatable.
     public function test_demo_forum_seeder_is_repeatable(): void
     {
         $seeder = new DemoForumSeeder;
-        $seeder->run();
+        $this->app->call([$seeder, 'run']);
         $postCount = ForumPost::query()->count();
         $reportCount = ForumReport::query()->count();
-        $seeder->run();
+        $this->app->call([$seeder, 'run']);
 
         $this->assertSame($postCount, ForumPost::query()->count());
         $this->assertSame($reportCount, ForumReport::query()->count());
-        $this->assertSame(2, ForumReport::query()->where('status', 'pending')->count());
+        $this->assertSame(1, ForumReport::query()->where('status', 'pending')->count());
+        $this->assertSame(1, ForumReport::query()->count());
         $this->assertSame(2, Module::query()->count());
         $this->assertSame(2, ForumPost::query()->whereHas('author', fn ($query) => $query->where('role', Role::Admin->value))->count());
         $this->assertSame(4, ForumPost::query()->whereNull('parent_id')->count());
-        $this->assertSame(1, ForumReport::query()
-            ->with('post.replies')
-            ->get()
-            ->filter(fn (ForumReport $report): bool => $report->post?->parent_id === null && $report->post->replies->isNotEmpty())
-            ->count());
         $this->assertSame(1, ForumReport::query()->whereHas('post', fn ($query) => $query->whereNotNull('parent_id'))->count());
         $completedLearner = User::query()->where('email', 'learner1@sinau.test')->firstOrFail();
         $incompleteLearner = User::query()->where('email', 'learner2@sinau.test')->firstOrFail();

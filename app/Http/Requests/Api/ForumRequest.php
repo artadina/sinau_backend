@@ -2,20 +2,20 @@
 
 namespace App\Http\Requests\Api;
 
+use App\Services\ForumContentSanitizer;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 abstract class ForumRequest extends FormRequest
 {
-    // FR-L32, FR-L33, FR-L35: normalize outer whitespace before validation.
-    protected function trimText(string $key): void
+    // FR-L32, FR-L33, FR-L35: store forum text without executable markup or outer whitespace.
+    protected function sanitizeText(string $key): void
     {
         $value = $this->input($key);
 
         if (is_string($value)) {
-            $trimmed = preg_replace('/^\s+|\s+$/u', '', $value);
-            $this->merge([$key => $trimmed ?? trim($value)]);
+            $this->merge([$key => app(ForumContentSanitizer::class)->sanitize($value)]);
         }
     }
 

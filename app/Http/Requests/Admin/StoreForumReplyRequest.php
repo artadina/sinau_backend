@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
+use App\Services\ForumContentSanitizer;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreForumReplyRequest extends FormRequest
@@ -12,9 +13,17 @@ class StoreForumReplyRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $content = $this->input('content');
+        if (is_string($content)) {
+            $this->merge(['content' => app(ForumContentSanitizer::class)->sanitize($content)]);
+        }
+    }
+
     public function rules(): array
     {
-        return ['content' => ['required', 'string', 'max:1000']];
+        return ['content' => ['required', 'string', 'max:'.config('forum.content_max_length')]];
     }
 
     public function attributes(): array
