@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\Role;
+use App\Models\Module;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -25,8 +26,8 @@ class AdminResultsService
         return $query->get()->map(fn (object $row): array => $this->formatRow($row));
     }
 
-    // FR-A10, AC-40: averages use the same latest completed attempts as the recap.
-    public function moduleAverages(): Collection
+    // FR-A10, AC-40, AC-71: filter dashboard modules without changing score pairing.
+    public function moduleAverages(int $adminId, array $filters = []): Collection
     {
         $pre = $this->latestCompletedAttemptsQuery('pre');
         $post = $this->latestCompletedAttemptsQuery('post');
@@ -51,13 +52,26 @@ class AdminResultsService
             )
             ->groupBy('paired_scores.module_id');
 
-        return DB::table('modules')
+        $query = Module::query()
             ->leftJoinSub($averages, 'module_averages', function ($join): void {
                 $join->on('module_averages.module_id', '=', 'modules.id');
             })
-            ->select('modules.id', 'modules.title', 'module_averages.average_pre', 'module_averages.average_post')
-            ->orderBy('modules.title')
-            ->get();
+            ->select(
+                'modules.id',
+                'modules.title',
+                'module_averages.average_pre',
+                'module_averages.average_post',
+            )
+            ->withCount([
+                'testAttempts as completed_test_count' => fn ($query) => $query->whereNotNull('completed_at'),
+            ])
+            ->applyAdminModuleFilters($adminId, $filters);
+
+        if (($filters['popularity'] ?? 'all') === 'all') {
+            $query->orderBy('modules.title');
+        }
+
+        return $query->get();
     }
 
     // FR-A08, AC-39: aggregate attempts and unit progress without per-row queries.

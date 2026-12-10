@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Web\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Admin\AdminModuleListFiltersRequest;
 use App\Http\Requests\Admin\StoreModuleRequest;
 use App\Http\Requests\Admin\UpdateModuleRequest;
 use App\Models\Module;
@@ -20,18 +21,28 @@ use Illuminate\View\View;
 
 class ModuleController extends Controller
 {
-    // FR-A02, PS-30: list modules but expose editing actions only for the owning Admin.
-    public function index(): View
+    // FR-A02, PS-30, AC-73: filter modules but expose editing actions only for the owning Admin.
+    public function index(AdminModuleListFiltersRequest $request): View
     {
+        $filters = $request->filters();
+        $modules = Module::query()
+            ->with(['creator'])
+            ->withCount('units')
+            ->withCount([
+                'testAttempts as completed_test_count' => fn ($query) => $query->whereNotNull('completed_at'),
+            ])
+            ->withCount([
+                'extensionRequests as pending_extension_count' => fn ($query) => $query->where('status', 'pending'),
+            ])
+            ->applyAdminModuleFilters($request->user()->id, $filters);
+
+        if ($filters['popularity'] === 'all') {
+            $modules->orderByDesc('modules.id');
+        }
+
         return view('admin.modules.index', [
-            'modules' => Module::query()
-                ->with(['creator'])
-                ->withCount('units')
-                ->withCount([
-                    'extensionRequests as pending_extension_count' => fn ($query) => $query->where('status', 'pending'),
-                ])
-                ->orderByDesc('id')
-                ->paginate(10),
+            'modules' => $modules->paginate(10)->withQueryString(),
+            'filters' => $filters,
         ]);
     }
 

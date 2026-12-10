@@ -1,4 +1,4 @@
-{{-- FR-A02, PS-30 --}}
+{{-- FR-A02, PS-30, AC-73 --}}
 @component('layouts.admin', ['title' => 'Kelola Modul'])
     <section class="space-y-6">
         <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
@@ -11,6 +11,78 @@
             </a>
         </div>
 
+        <div class="glass-card relative z-20 rounded-2xl p-4 sm:p-5">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <form method="GET" action="{{ route('admin.modules.index') }}" class="flex min-w-0 flex-1 items-center gap-2">
+                    <input type="hidden" name="owner" value="{{ $filters['owner'] }}">
+                    <input type="hidden" name="popularity" value="{{ $filters['popularity'] }}">
+                    <input type="hidden" name="status" value="{{ $filters['status'] }}">
+                    <input type="hidden" name="active_period" value="{{ $filters['active_period'] }}">
+                    <label for="module_search" class="sr-only">Cari nama modul</label>
+                    <input id="module_search" name="search" type="search" value="{{ $filters['search'] }}" maxlength="150" class="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-maroon-600 focus:outline-none focus:ring-2 focus:ring-maroon-100" placeholder="Cari nama modul">
+                    <button type="submit" class="relative inline-flex h-11 w-full shrink-0 items-center justify-center rounded-xl bg-maroon-800 px-4 text-sm font-semibold text-white hover:bg-maroon-900 sm:w-auto sm:min-w-[98px]">
+                        <i data-lucide="search" class="absolute left-4 h-4 w-4"></i>
+                        Cari
+                    </button>
+                </form>
+
+                <details class="relative shrink-0 self-start sm:self-auto" @if ($errors->any()) open @endif>
+                    <summary class="relative flex h-11 cursor-pointer list-none items-center justify-center rounded-xl bg-maroon-800 px-4 text-sm font-semibold text-white hover:bg-maroon-900">
+                        <i data-lucide="sliders-horizontal" class="absolute left-4 h-4 w-4"></i>
+                        Filter
+                    </summary>
+                    <div class="absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
+                        <form method="GET" action="{{ route('admin.modules.index') }}" class="space-y-4">
+                            <input type="hidden" name="search" value="{{ $filters['search'] }}">
+                            <div>
+                                <label for="module_owner" class="mb-1.5 block text-sm font-semibold text-slate-700">Kepemilikan</label>
+                                <select id="module_owner" name="owner" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-maroon-600 focus:outline-none focus:ring-2 focus:ring-maroon-100">
+                                    <option value="all" @selected($filters['owner'] === 'all')>Semua modul</option>
+                                    <option value="mine" @selected($filters['owner'] === 'mine')>Modul saya</option>
+                                    <option value="others" @selected($filters['owner'] === 'others')>Modul admin lain</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="module_popularity" class="mb-1.5 block text-sm font-semibold text-slate-700">Popularitas (tes selesai)</label>
+                                <select id="module_popularity" name="popularity" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-maroon-600 focus:outline-none focus:ring-2 focus:ring-maroon-100">
+                                    <option value="all" @selected($filters['popularity'] === 'all')>Urutan nama</option>
+                                    <option value="most" @selected($filters['popularity'] === 'most')>Paling populer</option>
+                                    <option value="least" @selected($filters['popularity'] === 'least')>Paling sedikit tes</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="module_status" class="mb-1.5 block text-sm font-semibold text-slate-700">Status modul</label>
+                                <select id="module_status" name="status" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-maroon-600 focus:outline-none focus:ring-2 focus:ring-maroon-100">
+                                    <option value="all" @selected($filters['status'] === 'all')>Semua status</option>
+                                    <option value="draft" @selected($filters['status'] === 'draft')>Draft</option>
+                                    <option value="submitted" @selected($filters['status'] === 'submitted')>Menunggu review</option>
+                                    <option value="revision_required" @selected($filters['status'] === 'revision_required')>Perlu revisi</option>
+                                    <option value="approved" @selected($filters['status'] === 'approved')>Disetujui (terjadwal)</option>
+                                    <option value="published" @selected($filters['status'] === 'published')>Terbit</option>
+                                    <option value="archived" @selected($filters['status'] === 'archived')>Diarsipkan</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="module_active_period" class="mb-1.5 block text-sm font-semibold text-slate-700">Periode aktif</label>
+                                <select id="module_active_period" name="active_period" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm focus:border-maroon-600 focus:outline-none focus:ring-2 focus:ring-maroon-100">
+                                    <option value="all" @selected($filters['active_period'] === 'all')>Semua periode</option>
+                                    <option value="active" @selected($filters['active_period'] === 'active')>Aktif</option>
+                                    <option value="ended" @selected($filters['active_period'] === 'ended')>Berakhir</option>
+                                </select>
+                            </div>
+                            @foreach ($errors->all() as $error)
+                                <p class="text-sm text-rose-700">{{ $error }}</p>
+                            @endforeach
+                            <div class="flex gap-2">
+                                <button type="submit" class="rounded-xl bg-maroon-800 px-4 py-2.5 text-sm font-semibold text-white hover:bg-maroon-900">Terapkan</button>
+                                <a href="{{ $filters['search'] === '' ? route('admin.modules.index') : route('admin.modules.index', ['search' => $filters['search']]) }}" class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Atur ulang</a>
+                            </div>
+                        </form>
+                    </div>
+                </details>
+            </div>
+        </div>
+
         @if (session('error'))
             <div role="alert" class="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
                 {{ session('error') }}
@@ -20,8 +92,13 @@
         <div class="glass-card overflow-hidden rounded-2xl">
             @if ($modules->isEmpty())
                 <div class="px-6 py-12 text-center">
-                    <h2 class="text-base font-semibold text-slate-900">Belum ada modul</h2>
-                    <p class="mt-1 text-sm text-slate-600">Tambahkan modul pertama untuk mulai menyusun materi.</p>
+                    @if ($filters['search'] !== '' || $filters['owner'] !== 'all' || $filters['popularity'] !== 'all' || $filters['status'] !== 'all' || $filters['active_period'] !== 'all')
+                        <h2 class="text-base font-semibold text-slate-900">Modul tidak ditemukan</h2>
+                        <p class="mt-1 text-sm text-slate-600">Coba ubah filter atau kata pencarian.</p>
+                    @else
+                        <h2 class="text-base font-semibold text-slate-900">Belum ada modul</h2>
+                        <p class="mt-1 text-sm text-slate-600">Tambahkan modul pertama untuk mulai menyusun materi.</p>
+                    @endif
                 </div>
             @else
                 <div class="overflow-x-auto">
@@ -49,6 +126,7 @@
                                             <div>
                                                 <p class="font-semibold text-slate-900">{{ $module->title }}</p>
                                                 <p class="mt-1 line-clamp-2 max-w-xl text-xs leading-5 text-slate-500">{{ $module->description }}</p>
+                                                <p class="mt-1 text-xs text-slate-500">Tes selesai: {{ number_format($module->completed_test_count) }}</p>
                                             </div>
                                         </div>
                                     </td>

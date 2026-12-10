@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\Role;
 use App\Models\Module;
+use App\Models\TestAttempt;
 use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,6 +29,113 @@ class AdminModuleManagementTest extends TestCase
             ->get(route('admin.modules.index'))
             ->assertOk()
             ->assertSee($module->title);
+    }
+
+    // FR-A02, AC-71, AC-73: module list shares dashboard filters and popularity counts.
+    public function test_admin_can_filter_module_list_by_owner_name_and_completed_test_count(): void
+    {
+        $admin = $this->admin();
+        $otherAdmin = $this->admin();
+        $learner = User::factory()->create(['role' => Role::Learner->value]);
+        $ownModule = $this->module($admin, [
+            'title' => 'Branding Lokal',
+            'status' => 'published',
+            'active_from' => now()->subDays(10)->toDateString(),
+            'active_until' => now()->addDays(10)->toDateString(),
+        ]);
+        $popularOtherModule = $this->module($otherAdmin, ['title' => 'Branding Digital', 'status' => 'submitted']);
+        $quietOtherModule = $this->module($otherAdmin, [
+            'title' => 'Pencatatan Usaha',
+            'status' => 'archived',
+            'active_from' => now()->subDays(30)->toDateString(),
+            'active_until' => now()->subDay()->toDateString(),
+        ]);
+
+        foreach ([
+            [$ownModule, 'pre', now()],
+            [$popularOtherModule, 'pre', now()],
+            [$popularOtherModule, 'post', now()],
+            [$popularOtherModule, 'pre', now()],
+            [$popularOtherModule, 'post', null],
+        ] as [$module, $type, $completedAt]) {
+            TestAttempt::query()->create([
+                'user_id' => $learner->id,
+                'module_id' => $module->id,
+                'type' => $type,
+                'score' => 75,
+                'completed_at' => $completedAt,
+            ]);
+        }
+
+        $this->actingAs($admin)
+            ->get(route('admin.modules.index', ['owner' => 'mine']))
+            ->assertOk()
+            ->assertSee('Cari nama modul')
+            ->assertSee('Filter')
+            ->assertSee('Status modul')
+            ->assertSee('Branding Lokal')
+            ->assertDontSee('Branding Digital')
+            ->assertDontSee('Pencatatan Usaha');
+
+        $this->get(route('admin.modules.index', ['owner' => 'others', 'search' => 'Branding']))
+            ->assertOk()
+            ->assertSee('Branding Digital')
+            ->assertDontSee('Branding Lokal')
+            ->assertDontSee('Pencatatan Usaha');
+
+        $this->get(route('admin.modules.index', ['status' => 'submitted']))
+            ->assertOk()
+            ->assertSee('Branding Digital')
+            ->assertDontSee('Branding Lokal')
+            ->assertDontSee('Pencatatan Usaha');
+
+        $this->get(route('admin.modules.index', ['owner' => 'others', 'status' => 'archived']))
+            ->assertOk()
+            ->assertSee('Pencatatan Usaha')
+            ->assertDontSee('Branding Lokal')
+            ->assertDontSee('Branding Digital');
+
+        $this->get(route('admin.modules.index', ['active_period' => 'active']))
+            ->assertOk()
+            ->assertSee('Periode aktif')
+            ->assertSee('Branding Lokal')
+            ->assertDontSee('Branding Digital')
+            ->assertDontSee('Pencatatan Usaha');
+
+        $this->get(route('admin.modules.index', ['active_period' => 'ended']))
+            ->assertOk()
+            ->assertSee('Pencatatan Usaha')
+            ->assertSee('Berakhir')
+            ->assertDontSee('Branding Lokal')
+            ->assertDontSee('Branding Digital');
+
+        $this->get(route('admin.modules.index', [
+            'owner' => 'others',
+            'popularity' => 'most',
+            'status' => 'submitted',
+            'search' => 'Branding',
+        ]))
+            ->assertOk()
+            ->assertSee('Branding Digital')
+            ->assertDontSee('Branding Lokal')
+            ->assertDontSee('Pencatatan Usaha');
+
+        $this->get(route('admin.modules.index'))
+            ->assertOk()
+            ->assertSeeInOrder(['Pencatatan Usaha', 'Branding Digital', 'Branding Lokal']);
+
+        $this->get(route('admin.modules.index', ['popularity' => 'most']))
+            ->assertOk()
+            ->assertSeeInOrder(['Branding Digital', 'Branding Lokal', 'Pencatatan Usaha'])
+            ->assertSee('Tes selesai: 3')
+            ->assertSee('Tes selesai: 1')
+            ->assertSee('Tes selesai: 0');
+
+        $this->get(route('admin.modules.index', ['popularity' => 'least']))
+            ->assertOk()
+            ->assertSeeInOrder(['Pencatatan Usaha', 'Branding Lokal', 'Branding Digital']);
+
+        $this->assertSame(404, $this->get(route('admin.modules.show', $popularOtherModule))->getStatusCode());
     }
 
     // FR-A02, AC-42: cover URLs use the active request host and forms identify required fields.

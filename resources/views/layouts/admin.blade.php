@@ -15,7 +15,7 @@
                 <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-maroon-600 to-rose-400 text-xl font-extrabold shadow-lg shadow-black/20">S</span>
                 <span>
                     <span class="block text-lg font-bold tracking-wide">SINAU</span>
-                    <span class="block text-[10px] font-semibold uppercase tracking-[0.16em] text-maroon-200">Panel Admin</span>
+                    <span class="block text-xs font-semibold uppercase tracking-[0.16em] text-maroon-200">Panel Admin</span>
                 </span>
             </a>
             <button id="sidebar-close" type="button" class="rounded-lg p-2 text-maroon-100 hover:bg-white/10 md:hidden" aria-label="Tutup menu">
@@ -24,7 +24,7 @@
         </div>
 
         <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-5" aria-label="Navigasi Admin">
-            <p class="mb-3 px-4 text-[10px] font-bold uppercase tracking-[0.16em] text-maroon-300">Menu Admin</p>
+            <p class="mb-3 px-4 text-xs font-bold uppercase tracking-[0.16em] text-maroon-300">Menu Admin</p>
             @php
                 $adminMenu = [
                     ['Dashboard', 'dashboard', 'layout-dashboard'],

@@ -11,6 +11,14 @@
 
 @theme {
     --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+    /* NFR-11, AC-72: slightly increase the shared web-panel type scale. */
+    --text-xs: 0.875rem;
+    --text-sm: 1rem;
+    --text-base: 1.0625rem;
+    --text-lg: 1.1875rem;
+    --text-xl: 1.3125rem;
+    --text-2xl: 1.5625rem;
+    --text-3xl: 1.9375rem;
     --color-maroon-50: #fff1f2;
     --color-maroon-100: #ffe4e6;
     --color-maroon-200: #fecdd3;

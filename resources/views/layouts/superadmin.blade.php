@@ -15,7 +15,7 @@
                 <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-maroon-600 to-rose-400 text-xl font-extrabold shadow-lg shadow-black/20">S</span>
                 <span>
                     <span class="block text-lg font-bold tracking-wide">SINAU</span>
-                    <span class="block text-[10px] font-semibold uppercase tracking-[0.16em] text-maroon-200">Panel Superadmin</span>
+                    <span class="block text-xs font-semibold uppercase tracking-[0.16em] text-maroon-200">Panel Superadmin</span>
                 </span>
             </a>
             <button id="sidebar-close" type="button" class="rounded-lg p-2 text-maroon-100 hover:bg-white/10 md:hidden" aria-label="Tutup menu">
@@ -23,7 +23,7 @@
             </button>
         </div>
         <nav class="flex-1 space-y-1 overflow-y-auto px-3 py-5" aria-label="Navigasi Superadmin">
-            <p class="mb-3 px-4 text-[10px] font-bold uppercase tracking-[0.16em] text-maroon-300">Kelola Akun</p>
+            <p class="mb-3 px-4 text-xs font-bold uppercase tracking-[0.16em] text-maroon-300">Kelola Akun</p>
             @foreach ([
                 ['Kelola Akun Admin', route('superadmin.admins.index'), 'admins', 'shield-check'],
                 ['Kelola Akun Learner', route('superadmin.learners.index'), 'learners', 'users'],
@@ -37,7 +37,7 @@
                     <span>{{ $label }}</span>
                 </a>
             @endforeach
-            <p class="mb-3 mt-6 px-4 text-[10px] font-bold uppercase tracking-[0.16em] text-maroon-300">Kelola Modul</p>
+            <p class="mb-3 mt-6 px-4 text-xs font-bold uppercase tracking-[0.16em] text-maroon-300">Kelola Modul</p>
             <a href="{{ route('superadmin.modules.index') }}" @class([
                 'group flex items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium transition',
                 'bg-gradient-to-r from-maroon-600 to-maroon-700 text-white shadow-md shadow-black/15' => request()->routeIs('superadmin.modules.*'),

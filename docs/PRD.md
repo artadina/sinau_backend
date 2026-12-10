@@ -131,7 +131,7 @@ Metrik dampak setelah sistem dipakai:
 
 ### 2.2 Di Luar Lingkup
 
-Aplikasi kasir atau pencatatan transaksi, perekrutan staf pencatat, pendampingan tatap muka, aplikasi iOS, versi web untuk Learner, notifikasi push untuk Learner, akses offline penuh, dasbor analitik lanjutan, glosarium istilah, peringkat antar pengguna dan gamification kompetitif. Notifikasi Content Governance dan pengingat masa aktif tampil di panel web.
+Aplikasi kasir atau pencatatan transaksi, perekrutan staf pencatat, pendampingan tatap muka, aplikasi iOS, versi web untuk Learner, notifikasi push untuk Learner, akses offline penuh, analitik dashboard lanjutan di luar FR-A10, glosarium istilah, peringkat antar pengguna dan gamification kompetitif. Notifikasi Content Governance dan pengingat masa aktif tampil di panel web.
 
 ## 3. Pengguna dan Peran
 
@@ -272,7 +272,7 @@ Prioritas: **Must** = wajib, **Should** = penting, **Could** = opsional bila kap
 | FR-A06 | Admin dapat melihat daftar Learner (nama, email, nama usaha, tanggal daftar) dengan pencarian dan filter; Admin hanya melihat | Must | AB-13; BR-A06 |
 | FR-A08 | Admin dapat melihat rekap skor dan progres seluruh Learner dalam tabel (pengguna, modul, skor pre, skor post, selisih, unit selesai) dengan filter modul atau periode | Must | AB-09; BR-A07 |
 | FR-A09 | Admin dapat mengekspor rekap skor dan progres ke CSV untuk analisis hasil uji | Must | BR-A07 |
-| FR-A10 | Admin melihat dashboard ringkas: jumlah pengguna, jumlah modul, jumlah tes selesai, rata-rata skor pre vs post per modul, dan pintasan ke Kelola Modul dan Kelola Soal | Should | BR-A08 |
+| FR-A10 | Admin melihat dashboard ringkas: jumlah pengguna, jumlah modul, jumlah tes selesai, rata-rata skor pre vs post per modul, dan pintasan ke Kelola Modul dan Kelola Soal. Admin dapat memfilter modul berdasarkan kepemilikan (semua, milik sendiri, atau milik Admin lain), mencari berdasarkan nama modul, dan mengurutkan popularitas berdasarkan jumlah tes selesai | Should | BR-A08; AC-71 |
 <<<<<<< Updated upstream
 | FR-A11 | Admin dapat mengelola soal kuis atau studi kasus per unit pada modul miliknya yang dapat diedit; Quality Gate menolak pengajuan bila unit memiliki kurang dari 3 atau lebih dari 5 soal | Must | AB-04, AB-12; BR-A05 |
 =======
@@ -604,7 +604,7 @@ Kasus berikut harus ditangani sistem dan diuji saat uji pengguna. Kasus bertanda
 | NFR-08 | Integritas data | Foreign key dan constraint unik di basis data, antara lain untuk email, urutan unit per modul, satu progres per pengguna per unit, dan satu lencana per pengguna per modul |
 | NFR-09 | Integritas data | Skor dihitung di server, dan penyimpanan hasil tes berjalan dalam satu transaksi |
 | NFR-10 | Kegunaan | Mobile-first dengan alur minim langkah, bahasa awam, dan pesan error ramah; kemudahan penggunaan diukur dengan SUS (acuan 68) |
-| NFR-11 | Kegunaan | Panel web nyaman dipakai di komputer dan tetap terbaca di layar kecil |
+| NFR-11 | Kegunaan | Panel web nyaman dipakai di komputer dan tetap terbaca di layar kecil; skala tipografi bersama sedikit diperbesar dan diterapkan konsisten di seluruh halaman Admin/Superadmin tanpa membuat teks berlebihan |
 | NFR-12 | Kinerja | Beranda dan daftar modul tampil kurang dari 3 detik pada jaringan seluler normal dengan data demo (usulan) |
 | NFR-13 | Hemat kuota | Video pendek (acuan 2–6 menit) dan berukuran ringan, diputar secara streaming tanpa unduh penuh |
 | NFR-14 | Keandalan | Posisi video, progres unit, dan progres tes tersimpan otomatis; kehilangan koneksi tidak menghapus progres yang sudah tersimpan |
@@ -703,6 +703,9 @@ Kasus berikut harus ditangani sistem dan diuji saat uji pengguna. Kasus bertanda
 | AC-68 | Learner meminta PDF unit/gabungan sebelum pre-test selesai, pada modul bukan published/di luar periode aktif, atau pada unit nonaktif | Akses ditolak `403`; unduhan hanya tersedia setelah pre-test selesai, pada modul published dalam periode aktif, dan untuk unit aktif | FR-L39 |
 | AC-69 | Learner mengunduh PDF unit dan gabungan yang memiliki lebih dari satu unit aktif serta unit nonaktif | PDF unit/gabungan hanya memuat bacaan tersanitasi, tidak memuat video/sumber eksternal, gabungan memiliki sampul/daftar isi/halaman baru per unit aktif berurutan; throttle dan batas waktu menghasilkan error yang jelas | FR-L39 |
 | AC-70 | Learner membuka detail modul sebelum dan sesudah bacaan diperbarui, termasuk data lama tanpa timestamp | `can_download` per unit, `can_download_all`, dan `content_updated_at` sesuai otorisasi; timestamp lama `null` sampai konten berubah | FR-L39 |
+| AC-71 | Admin memfilter daftar rata-rata skor dashboard berdasarkan kepemilikan, mencari nama modul, atau mengurutkan popularitas | Kolom pencarian berada di luar pop-up; satu tombol Filter membuka pop-up berisi kepemilikan dan popularitas. Opsi kepemilikan mencakup semua modul, modul milik Admin login, dan modul Admin lain; pencarian mencocokkan sebagian nama modul. Popularitas memakai jumlah seluruh tes pre/post yang selesai (`completed_at` terisi), termasuk pengerjaan ulang; yang belum selesai tidak dihitung. Urutan popularitas terbanyak/tersedikit stabil dengan nama modul sebagai pemecah seri, sementara rata-rata skor tetap memakai pasangan skor selesai terbaru sesuai AC-40 | FR-A10 |
+| AC-72 | Admin atau Superadmin membuka halaman panel yang berbeda, termasuk formulir dan daftar | Teks isi, label, kontrol, dan navigasi memakai skala yang sedikit lebih besar secara konsisten; hierarki judul tetap proporsional dan tata letak tetap dapat digunakan pada komputer maupun layar kecil | NFR-11 |
+| AC-73 | Admin membuka Kelola Modul, mencari nama, lalu membuka tombol Filter | Pencarian tetap di luar pop-up; satu pop-up menyediakan kepemilikan, popularitas berdasarkan tes selesai seperti AC-71, status draft, submitted, revision_required, approved, published, atau archived, serta periode Aktif/Berakhir. Aktif berarti status published dan hari ini berada dalam rentang aktif; Berakhir berarti status archived atau tanggal akhir periode telah lewat. Filter dapat digunakan bersama dan tidak membuka detail atau tindakan edit pada modul Admin lain yang tetap hanya-baca | FR-A02, AC-49, AC-71 |
 
 ## 13. Asumsi dan Ketergantungan
 
@@ -803,13 +806,13 @@ Kebutuhan bisnis pada BRD ditelusuri ke kebutuhan fungsional, user story, dan kr
 | BR-L16 | FR-L27 | US-11 | AC-28 |
 | BR-L17 | FR-L39 | US-22 | AC-68–AC-70 |
 | BR-A01 | FR-A01, A12 | US-19 | AC-08 |
-| BR-A02 | FR-A02, A04 | US-15, US-16 | AC-41, AC-49, AC-57 |
+| BR-A02 | FR-A02, A04 | US-15, US-16 | AC-41, AC-49, AC-57, AC-73 |
 | BR-A03 | FR-A03, A04, A16 | US-15 | AC-42, AC-45, AC-46, AC-47 |
 | BR-A04 | FR-A05 | US-15 | AC-23 |
 | BR-A05 | FR-A11 | US-15 | AC-24 |
 | BR-A06 | FR-A06 | US-17 | AC-38 |
 | BR-A07 | FR-A08, A09 | US-17 | AC-39 |
-| BR-A08 | FR-A10 | US-17 | AC-40 |
+| BR-A08 | FR-A10 | US-17 | AC-40, AC-71 |
 | BR-A09 | FR-A13 | US-18 | AC-33 |
 | BR-A10 | FR-A14, A15 | US-18 | AC-34, AC-36, AC-37 |
 | BR-A11 | FR-A17 | US-16 | AC-50, AC-52, AC-54 |

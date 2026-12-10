@@ -214,6 +214,59 @@ class AdminStepThreeTest extends TestCase
             ->assertDontSee('Kelola Bank Soal');
     }
 
+    // FR-A10, AC-71: dashboard filters by owner and title and ranks only completed tests.
+    public function test_dashboard_filters_module_ownership_and_name_and_sorts_by_completed_test_count(): void
+    {
+        $admin = $this->admin();
+        $otherAdmin = $this->admin();
+        $learner = $this->learner();
+
+        $myModule = $this->module($admin, ['title' => 'Branding Lokal']);
+        $popularOtherModule = $this->module($otherAdmin, ['title' => 'Branding Digital']);
+        $lessPopularOtherModule = $this->module($otherAdmin, ['title' => 'Pencatatan Usaha']);
+
+        $this->attempt($learner, $myModule, 'pre', 50, now()->subDay());
+        $this->attempt($learner, $popularOtherModule, 'pre', 50, now()->subDay());
+        $this->attempt($learner, $popularOtherModule, 'post', 80, now()->subDay());
+        $this->attempt($learner, $popularOtherModule, 'pre', 60, now()->subDay());
+        $this->attempt($learner, $popularOtherModule, 'post', 90, null);
+
+        $this->actingAs($admin)
+            ->get(route('admin.dashboard'))
+            ->assertOk()
+            ->assertSeeInOrder([
+                '<label for="module_search" class="sr-only">Cari nama modul</label>',
+                '</form>',
+                '<details class="relative shrink-0 self-start sm:self-auto"',
+                '<label for="module_owner"',
+                '<label for="module_popularity"',
+            ], false);
+
+        $this->actingAs($admin)
+            ->get(route('admin.dashboard', ['owner' => 'mine']))
+            ->assertOk()
+            ->assertSee('Branding Lokal')
+            ->assertDontSee('Branding Digital')
+            ->assertDontSee('Pencatatan Usaha');
+
+        $this->get(route('admin.dashboard', ['owner' => 'others', 'search' => 'Branding']))
+            ->assertOk()
+            ->assertSee('Branding Digital')
+            ->assertDontSee('Branding Lokal')
+            ->assertDontSee('Pencatatan Usaha');
+
+        $response = $this->get(route('admin.dashboard', ['popularity' => 'most']));
+        $response->assertOk()
+            ->assertSeeInOrder(['Branding Digital', 'Branding Lokal', 'Pencatatan Usaha'])
+            ->assertSee('Tes selesai: 3')
+            ->assertSee('Tes selesai: 1')
+            ->assertSee('Tes selesai: 0');
+
+        $leastPopularResponse = $this->get(route('admin.dashboard', ['popularity' => 'least']));
+        $leastPopularResponse->assertOk()
+            ->assertSeeInOrder(['Pencatatan Usaha', 'Branding Lokal', 'Branding Digital']);
+    }
+
     // FR-A10, AC-40: non-production demo seeding makes the dashboard representative.
     public function test_database_seeder_populates_dashboard_demo_history(): void
     {

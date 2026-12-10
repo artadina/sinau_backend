@@ -90,6 +90,47 @@ class Module extends Model
         return $this->hasMany(Unit::class)->orderBy('sequence_order');
     }
 
+    // FR-A10, AC-71, AC-73: popularity counts completed pre/post test attempts.
+    public function testAttempts(): HasMany
+    {
+        return $this->hasMany(TestAttempt::class);
+    }
+
+    // FR-A10, AC-71, AC-73: apply the same module filters on dashboard and module list.
+    public function scopeApplyAdminModuleFilters(Builder $query, int $adminId, array $filters): Builder
+    {
+        $query
+            ->when(($filters['owner'] ?? 'all') === 'mine', fn (Builder $query) => $query->where('modules.created_by', $adminId))
+            ->when(($filters['owner'] ?? 'all') === 'others', fn (Builder $query) => $query->where('modules.created_by', '!=', $adminId))
+            ->when($filters['search'] ?? '', fn (Builder $query, string $search) => $query->where('modules.title', 'like', "%{$search}%"))
+            ->when(($filters['status'] ?? 'all') !== 'all', fn (Builder $query) => $query->where('modules.status', $filters['status']))
+            ->when(
+                ($filters['active_period'] ?? 'all') === 'active',
+                fn (Builder $query) => $query
+                    ->where('modules.status', 'published')
+                    ->whereDate('modules.active_from', '<=', today())
+                    ->whereDate('modules.active_until', '>=', today()),
+            )
+            ->when(
+                ($filters['active_period'] ?? 'all') === 'ended',
+                fn (Builder $query) => $query
+                    ->whereIn('modules.status', ['approved', 'published', 'archived'])
+                    ->whereNotNull('modules.active_from')
+                    ->whereNotNull('modules.active_until')
+                    ->where(fn (Builder $period) => $period
+                        ->where('modules.status', 'archived')
+                        ->orWhereDate('modules.active_until', '<', today())),
+            );
+
+        if (($filters['popularity'] ?? 'all') === 'most') {
+            $query->orderByDesc('completed_test_count')->orderBy('modules.title');
+        } elseif (($filters['popularity'] ?? 'all') === 'least') {
+            $query->orderBy('completed_test_count')->orderBy('modules.title');
+        }
+
+        return $query;
+    }
+
     // FR-A05, PS-30
     public function testQuestions(): HasMany
     {
