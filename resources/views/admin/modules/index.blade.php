@@ -102,42 +102,42 @@
                 </div>
             @else
                 <div class="overflow-x-auto">
-                    <table class="w-full min-w-[900px] text-left text-sm">
-                        <thead class="bg-maroon-50 text-xs uppercase tracking-wide text-maroon-900">
+                    <table class="w-full min-w-[860px] text-left text-xs">
+                        <thead class="border-b border-maroon-100 bg-maroon-50/90 text-xs uppercase tracking-wide text-maroon-900">
                             <tr>
-                                <th class="px-5 py-4 font-semibold">Modul</th>
-                                <th class="px-5 py-4 font-semibold">Unit</th>
-                                <th class="px-5 py-4 font-semibold">Status</th>
-                                <th class="px-5 py-4 font-semibold">Periode aktif</th>
-                                <th class="px-5 py-4 font-semibold">Pemilik</th>
-                                <th class="px-5 py-4 text-right font-semibold">Tindakan</th>
+                                <th scope="col" class="whitespace-nowrap py-3.5 pl-5 pr-3.5 font-semibold">Modul</th>
+                                <th scope="col" class="whitespace-nowrap px-3.5 py-3.5 font-semibold">Unit</th>
+                                <th scope="col" class="whitespace-nowrap px-3.5 py-3.5 font-semibold">Status</th>
+                                <th scope="col" class="whitespace-nowrap px-3.5 py-3.5 font-semibold">Periode aktif</th>
+                                <th scope="col" class="whitespace-nowrap px-3.5 py-3.5 font-semibold">Pemilik</th>
+                                <th scope="col" class="whitespace-nowrap py-3.5 pl-3.5 pr-5 text-right font-semibold">Tindakan</th>
                             </tr>
                         </thead>
-                        <tbody class="divide-y divide-slate-100">
+                        <tbody class="divide-y divide-slate-100 bg-white/70">
                             @foreach ($modules as $module)
-                                <tr class="align-top">
-                                    <td class="px-5 py-4">
+                                <tr class="align-middle transition-colors hover:bg-maroon-50/35">
+                                    <td class="min-w-[240px] max-w-[320px] py-4 pl-5 pr-3.5">
                                         <div class="flex items-start gap-3">
                                             @if ($module->cover_image)
-                                                <img src="{{ asset('storage/'.$module->cover_image) }}" alt="Sampul {{ $module->title }}" class="h-12 w-16 rounded-lg object-cover">
+                                                <img src="{{ asset('storage/'.$module->cover_image) }}" alt="Sampul {{ $module->title }}" class="h-12 w-16 shrink-0 rounded-xl border border-slate-200/80 bg-slate-50 object-cover shadow-xs">
                                             @else
-                                                <div class="flex h-12 w-16 items-center justify-center rounded-lg bg-maroon-50 text-xs font-bold text-maroon-800">SINAU</div>
+                                                <div class="flex h-12 w-16 shrink-0 items-center justify-center rounded-xl border border-maroon-100 bg-maroon-50 text-xs font-bold tracking-wide text-maroon-800">SINAU</div>
                                             @endif
-                                            <div>
-                                                <p class="font-semibold text-slate-900">{{ $module->title }}</p>
-                                                <p class="mt-1 line-clamp-2 max-w-xl text-xs leading-5 text-slate-500">{{ $module->description }}</p>
-                                                <p class="mt-1 text-xs text-slate-500">Tes selesai: {{ number_format($module->completed_test_count) }}</p>
+                                            <div class="min-w-0 flex-1">
+                                                <p class="text-sm font-semibold leading-snug text-slate-900">{{ $module->title }}</p>
+                                                <p class="mt-1 line-clamp-2 text-xs leading-relaxed text-slate-500">{{ $module->description }}</p>
+                                                <p class="mt-1.5 text-xs font-medium text-slate-500">Tes selesai: {{ number_format($module->completed_test_count) }}</p>
                                             </div>
                                         </div>
                                     </td>
-                                    <td class="px-5 py-4 text-slate-700">{{ $module->units_count }} unit</td>
-                                    <td class="px-5 py-4">
+                                    <td class="whitespace-nowrap px-3.5 py-4 font-medium tabular-nums text-slate-700">{{ $module->units_count }} unit</td>
+                                    <td class="whitespace-nowrap px-3.5 py-4">
                                         <span @class([
-                                            'inline-flex rounded-full px-2.5 py-1 text-xs font-semibold',
-                                            'bg-emerald-50 text-emerald-800' => $module->status === 'published',
-                                            'bg-amber-50 text-amber-800' => in_array($module->status, ['draft', 'revision_required'], true),
-                                            'bg-sky-50 text-sky-800' => in_array($module->status, ['submitted', 'approved'], true),
-                                            'bg-slate-100 text-slate-700' => $module->status === 'archived',
+                                            'inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset',
+                                            'bg-emerald-50 text-emerald-700 ring-emerald-200/70' => $module->status === 'published',
+                                            'bg-amber-50 text-amber-800 ring-amber-200/70' => in_array($module->status, ['draft', 'revision_required'], true),
+                                            'bg-sky-50 text-sky-800 ring-sky-200/70' => in_array($module->status, ['submitted', 'approved'], true),
+                                            'bg-slate-100 text-slate-700 ring-slate-200/80' => $module->status === 'archived',
                                         ])>{{ [
                                             'draft' => 'Draft',
                                             'submitted' => 'Menunggu review',
@@ -147,36 +147,36 @@
                                             'archived' => 'Diarsipkan',
                                         ][$module->status] ?? $module->status }}</span>
                                     </td>
-                                    <td class="px-5 py-4 text-slate-700">
+                                    <td class="whitespace-nowrap px-3.5 py-4 text-slate-700">
                                         @if ($module->activePeriodLabel())
-                                            <p>{{ $module->activePeriodLabel() }}</p>
+                                            <p class="font-medium tabular-nums text-slate-700">{{ $module->activePeriodLabel() }}</p>
                                             <span @class([
-                                                'mt-1 inline-flex rounded-full px-2 py-0.5 text-xs font-semibold',
-                                                'bg-sky-50 text-sky-800' => $module->activePeriodStatus() === 'Terjadwal',
-                                                'bg-emerald-50 text-emerald-800' => $module->activePeriodStatus() === 'Aktif',
-                                                'bg-slate-100 text-slate-700' => $module->activePeriodStatus() === 'Berakhir',
+                                                'mt-1.5 inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset',
+                                                'bg-sky-50 text-sky-800 ring-sky-200/70' => $module->activePeriodStatus() === 'Terjadwal',
+                                                'bg-emerald-50 text-emerald-700 ring-emerald-200/70' => $module->activePeriodStatus() === 'Aktif',
+                                                'bg-slate-100 text-slate-600 ring-slate-200/80' => $module->activePeriodStatus() === 'Berakhir',
                                             ])>{{ $module->activePeriodStatus() }}</span>
                                             @if ($module->created_by === auth()->id() && $module->pending_extension_count > 0)
                                                 <p class="mt-1 text-xs font-medium text-amber-800">Perpanjangan diajukan</p>
                                             @endif
                                         @else
-                                            -
+                                            <span class="text-slate-400">-</span>
                                         @endif
                                     </td>
-                                    <td class="px-5 py-4 text-slate-700">{{ $module->creator?->display_name ?? 'Tidak diketahui' }}</td>
-                                    <td class="px-5 py-4">
-                                        <div class="flex flex-wrap justify-end gap-2">
+                                    <td class="whitespace-nowrap px-3.5 py-4 font-medium text-slate-700">{{ $module->creator?->display_name ?? 'Tidak diketahui' }}</td>
+                                    <td class="whitespace-nowrap py-4 pl-3.5 pr-5 text-right">
+                                        <div class="inline-flex flex-wrap items-center justify-end gap-2">
                                             @if ($module->created_by === auth()->id())
-                                                <a href="{{ route('admin.modules.show', $module) }}" class="rounded-lg border border-maroon-200 px-3 py-1.5 text-xs font-semibold text-maroon-800 hover:bg-maroon-50">Detail / Quality Gate</a>
+                                                <a href="{{ route('admin.modules.show', $module) }}" class="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-maroon-200 bg-white px-3 py-1.5 text-xs font-semibold text-maroon-800 shadow-xs transition hover:border-maroon-300 hover:bg-maroon-50">Quality Gate</a>
                                                 @if (in_array($module->status, ['draft', 'revision_required'], true))
                                                     <form method="POST" action="{{ route('admin.modules.destroy', $module) }}" onsubmit="return confirm('Yakin ingin menghapus modul ini? Tindakan ini tidak dapat dibatalkan.')">
                                                         @csrf
                                                         @method('DELETE')
-                                                        <button type="submit" class="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50">Hapus draft</button>
+                                                        <button type="submit" class="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 shadow-xs transition hover:border-rose-300 hover:bg-rose-50">Hapus draft</button>
                                                     </form>
                                                 @endif
                                             @else
-                                                <span class="text-xs text-slate-500">Hanya-baca</span>
+                                                <span class="inline-flex items-center whitespace-nowrap rounded-lg bg-slate-100/80 px-2.5 py-1 text-xs font-medium text-slate-500">Hanya-baca</span>
                                             @endif
                                         </div>
                                     </td>
