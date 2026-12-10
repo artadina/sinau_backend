@@ -8,6 +8,7 @@ use App\Models\Module;
 use App\Models\TestAttempt;
 use App\Models\Unit;
 use App\Models\User;
+use App\Notifications\ForumReportNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -47,15 +48,26 @@ class LearnerForumApiTest extends TestCase
             ->assertJsonPath('code', 'consent_required');
     }
 
-    // FR-L31, AC-32: Learners cannot access forums on draft modules.
-    public function test_draft_module_forum_is_not_found(): void
+    // FR-L31, FR-L38, AC-66: non-published or inactive modules do not expose a learner forum.
+    public function test_non_published_or_inactive_module_forum_is_not_available(): void
     {
         $learner = $this->learner();
-        $draft = $this->module(status: 'draft');
-        $this->assertSame('draft', $draft->status);
-        $this->withToken($this->token($learner))
-            ->getJson("/api/modules/{$draft->id}/forum")
-            ->assertNotFound();
+        $token = $this->token($learner);
+
+        foreach (['draft', 'submitted', 'revision_required', 'approved'] as $status) {
+            $module = $this->module(status: $status);
+            $this->withToken($token)
+                ->getJson("/api/modules/{$module->id}/forum")
+                ->assertNotFound()
+                ->assertJsonPath('code', 'forum_unavailable');
+        }
+
+        $expiredModule = $this->module();
+        $expiredModule->update(['active_until' => today()->subDay()]);
+        $this->withToken($token)
+            ->getJson("/api/modules/{$expiredModule->id}/forum")
+            ->assertNotFound()
+            ->assertJsonPath('code', 'forum_unavailable');
     }
 
     // FR-L31, FR-L34: list topics newest first with unit labels and reply counts.
@@ -76,6 +88,7 @@ class LearnerForumApiTest extends TestCase
             ->assertJsonPath('data.0.content_preview', str_repeat('T', 157).'...')
             ->assertJsonPath('data.0.reply_count', 1)
             ->assertJsonPath('data.0.author.name', $learner->name)
+            ->assertJsonPath('data.0.author.is_instructor', false)
             ->assertJsonPath('data.0.author.is_teacher', false)
             ->assertJsonPath('meta.per_page', 1)
             ->assertJsonPath('meta.total', 2);
@@ -100,7 +113,10 @@ class LearnerForumApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.content', 'Topik pertanyaan')
             ->assertJsonPath('data.author.name', $learner->name)
+            ->assertJsonPath('data.author.is_instructor', false)
+            ->assertJsonPath('data.reply_count', 2)
             ->assertJsonPath('data.replies.data.0.id', $early->id)
+            ->assertJsonPath('data.replies.data.0.parent_id', $topic->id)
             ->assertJsonPath('data.replies.meta.total', 2);
 
         $this->withToken($this->token($learner))
@@ -108,10 +124,11 @@ class LearnerForumApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.replies.data.0.id', $late->id)
             ->assertJsonPath('data.replies.data.0.author.name', $admin->name)
+            ->assertJsonPath('data.replies.data.0.author.is_instructor', true)
             ->assertJsonPath('data.replies.data.0.author.is_teacher', true);
     }
 
-    // FR-L32, AB-16: topic text is trimmed plain text, bounded, and tied only to this module's units.
+    // FR-L32, AB-16: topic text is sanitized plain text, bounded, and tied only to this module's units.
     public function test_topic_creation_trims_text_and_rejects_empty_long_or_foreign_unit_content(): void
     {
         $learner = $this->learner();
@@ -127,13 +144,19 @@ class LearnerForumApiTest extends TestCase
             'content' => '  <b>Teks sebagai tulisan</b>  ',
             'unit_id' => $unit->id,
         ])->assertCreated()
-            ->assertJsonPath('data.content', '<b>Teks sebagai tulisan</b>');
+            ->assertJsonPath('data.content', 'Teks sebagai tulisan')
+            ->assertJsonMissing(['content' => '<b>Teks sebagai tulisan</b>']);
         $this->assertDatabaseHas('forum_posts', [
             'module_id' => $module->id,
             'user_id' => $learner->id,
-            'content' => '<b>Teks sebagai tulisan</b>',
+            'content' => 'Teks sebagai tulisan',
             'unit_id' => $unit->id,
         ]);
+        $this->withToken($token)->postJson($url, [
+            'content' => '<script>alert(1)</script>Topik aman',
+        ])->assertCreated()
+            ->assertJsonPath('data.content', 'alert(1)Topik aman')
+            ->assertDontSee('<script>', false);
 
         $this->withToken($token)->postJson($url, ['content' => '   '])
             ->assertUnprocessable()
@@ -212,6 +235,7 @@ class LearnerForumApiTest extends TestCase
             ->assertSee('Mohon ditinjau.')
             ->assertSee('Konten yang dilaporkan');
         $this->assertSame(201, $response->status());
+        $this->assertSame(2, $admin->notifications()->where('type', ForumReportNotification::class)->count());
     }
 
     // FR-L35, EC-11: a duplicate report is rejected with a friendly recorded message.
@@ -219,6 +243,7 @@ class LearnerForumApiTest extends TestCase
     {
         $reporter = $this->learner();
         $author = $this->learner();
+        $admin = $this->admin();
         $module = $this->module();
         $this->preTest($reporter, $module);
         $topic = $this->createPost($module, $author, 'Topik dilaporkan');
@@ -230,6 +255,7 @@ class LearnerForumApiTest extends TestCase
             ->assertUnprocessable()
             ->assertJsonPath('message', 'Laporan Anda untuk posting ini sudah tercatat.');
         $this->assertDatabaseCount('forum_reports', 1);
+        $this->assertSame(1, $admin->notifications()->count());
     }
 
     // FR-L35, AB-16: a report reason is required and whitespace-only reasons are rejected.
@@ -301,6 +327,56 @@ class LearnerForumApiTest extends TestCase
                 $this->assertContains($response->status(), [404, 405]);
             }
         }
+    }
+
+    // FR-L38, AC-66: archived forums stay readable after pre-test but reject every write.
+    public function test_archived_forum_is_read_only_for_a_learner_who_completed_pretest(): void
+    {
+        $learner = $this->learner();
+        $author = $this->learner();
+        $module = $this->module();
+        $this->preTest($learner, $module);
+        $topic = $this->createPost($module, $author, 'Topik yang tetap dapat dibaca');
+        $reply = $this->createPost($module, $author, 'Balasan yang tetap dapat dibaca', parent: $topic);
+        $module->update(['status' => 'archived']);
+        $token = $this->token($learner);
+
+        $this->withToken($token)->getJson("/api/modules/{$module->id}/forum")
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $topic->id);
+        $this->withToken($token)->getJson("/api/forum/posts/{$topic->id}")
+            ->assertOk()
+            ->assertJsonPath('data.replies.data.0.id', $reply->id);
+
+        $this->withToken($token)->postJson("/api/modules/{$module->id}/forum/topics", [
+            'content' => 'Topik baru',
+        ])->assertForbidden()
+            ->assertJsonPath('code', 'forum_read_only');
+        $this->withToken($token)->postJson("/api/forum/posts/{$topic->id}/replies", [
+            'content' => 'Balasan baru',
+        ])->assertForbidden()
+            ->assertJsonPath('code', 'forum_read_only');
+        $this->withToken($token)->postJson("/api/forum/posts/{$topic->id}/report", [
+            'reason' => 'Mohon ditinjau.',
+        ])->assertForbidden()
+            ->assertJsonPath('code', 'forum_read_only');
+
+        $this->assertDatabaseCount('forum_posts', 2);
+        $this->assertDatabaseCount('forum_reports', 0);
+    }
+
+    // FR-L38, AC-66: archived forum reads remain locked until the Learner completes pre-test.
+    public function test_archived_forum_requires_pretest_before_reading(): void
+    {
+        $learner = $this->learner();
+        $module = $this->module();
+        $module->update(['status' => 'archived']);
+
+        $this->withToken($this->token($learner))
+            ->getJson("/api/modules/{$module->id}/forum")
+            ->assertForbidden()
+            ->assertJsonPath('code', 'forum_locked')
+            ->assertJsonPath('message', 'Kerjakan pre-test dulu untuk membuka forum modul.');
     }
 
     // FR-L35: each forum write endpoint limits requests to five per minute per Learner.

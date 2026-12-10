@@ -9,13 +9,14 @@ use App\Models\Module;
 use App\Models\TestAttempt;
 use App\Models\Unit;
 use App\Models\User;
+use App\Services\ForumReportNotificationService;
 use Illuminate\Database\Seeder;
 use RuntimeException;
 
 class DemoForumSeeder extends Seeder
 {
     // FR-L31–FR-L35, FR-A13, FR-A15: repeatable non-production forum examples.
-    public function run(): void
+    public function run(ForumReportNotificationService $notifications): void
     {
         if (app()->environment('production')) {
             throw new RuntimeException('Data forum demo tidak boleh dibuat di production.');
@@ -176,19 +177,13 @@ class DemoForumSeeder extends Seeder
             );
         }
 
-        ForumReport::query()->firstOrCreate(
+        $firstReport = ForumReport::query()->firstOrCreate(
             ['post_id' => $firstReply->id, 'reported_by' => $learners[0]->id],
             [
                 'reason' => 'Mohon ditinjau karena balasan kurang sesuai dengan topik.',
                 'status' => 'pending',
             ],
         );
-        ForumReport::query()->firstOrCreate(
-            ['post_id' => $secondTopic->id, 'reported_by' => $learners[0]->id],
-            [
-                'reason' => 'Saya ingin memastikan topik ini tetap sesuai dengan materi modul.',
-                'status' => 'pending',
-            ],
-        );
+        $notifications->notifyAdmins($firstReport);
     }
 }

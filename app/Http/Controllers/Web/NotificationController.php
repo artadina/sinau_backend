@@ -27,6 +27,12 @@ class NotificationController extends Controller
     {
         $item = $request->user()->notifications()->whereKey($notification)->firstOrFail();
         $item->markAsRead();
+
+        if ($request->user()->role === Role::Admin->value
+            && ($item->data['event'] ?? null) === 'forum_report') {
+            return redirect()->route('admin.forum-reports.index', ['status' => 'pending']);
+        }
+
         $moduleId = $item->data['module_id'] ?? null;
 
         if ($moduleId !== null && Module::query()->whereKey($moduleId)->exists()) {

@@ -17,9 +17,9 @@ class ForumTopicResource extends JsonResource
             'id' => $this->id,
             'module_id' => $this->module_id,
             'author' => $post['author'],
-            'content_preview' => Str::length($this->content) > 160
-                ? Str::substr($this->content, 0, 157).'...'
-                : $this->content,
+            'content_preview' => Str::length($post['content']) > 160
+                ? Str::substr($post['content'], 0, 157).'...'
+                : $post['content'],
             'unit' => $post['unit'],
             'reply_count' => (int) $this->replies_count,
             'created_at' => $this->created_at,
