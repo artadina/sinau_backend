@@ -389,7 +389,7 @@ Pengelolaan soal pada status draft dan perlu revisi mendukung hapus massal. Impo
 | `units` | id, module_id (FK), title, video_url, reading_content, reading_content_updated_at (nullable), sequence_order, duration | `reading_content` menyimpan materi singkat sebagai HTML terbatas dan tersanitasi; unit berurutan per modul. Timestamp pembaruan konten lama tetap `NULL` sampai bacaan diubah. |
 | `unit_quizzes` | id, unit_id (FK), question_text, options (JSON), correct_key, explanation | 3–5 soal per unit |
 | `test_questions` | id, module_id (FK), question_text, options (JSON), correct_key, explanation | Bank soal pre dan post |
-| `test_attempts` | id, user_id (FK), module_id (FK), type (pre, post), score, completed_at | Riwayat dan skor tes |
+| `test_attempts` | id, user_id (FK), module_id (FK), type (pre, post), score, completed_at, last_activity_at | Riwayat dan skor tes; waktu aktivitas untuk pengurutan progres |
 | `learner_unit_progress` | id, user_id (FK), unit_id (FK), last_video_pos, is_completed, updated_at | Progres dan posisi video |
 | `user_badges` | id, user_id (FK), module_id (FK), earned_at | Lencana personal |
 | `forum_posts` | id, module_id (FK), unit_id (FK, null), user_id (FK), parent_id (FK, null), content, created_at | Topik dan balasan |
@@ -860,13 +860,13 @@ Kebutuhan bisnis pada BRD ditelusuri ke kebutuhan fungsional, user story, dan kr
 Ketentuan berikut melengkapi FR-A05 dan FR-A11 untuk pengelolaan soal di panel Admin:
 
 - Pengelolaan kuis unit mendukung penambahan beberapa soal sekaligus dan impor CSV menggunakan template, pratinjau yang dapat diedit, serta validasi server dan penyimpanan batch atomik yang sama seperti bank Pre-test/Post-test. Baris CSV yang salah membatalkan seluruh batch; soal yang sudah tersimpan tidak diubah.
-- Teks soal dan pembahasan pada bank Pre-test/Post-test dan kuis unit mendukung bold, italic, underline, serta daftar bullet dan bernomor. Markup disanitasi server dan hanya format yang diizinkan yang dirender.
-- Admin dapat menambahkan gambar secara manual pada teks soal dan pembahasan bank Pre-test/Post-test maupun kuis unit. Gambar JPG/JPEG/PNG dibatasi maksimal 10 MB per gambar dan 5 gambar per teks, disimpan privat, serta hanya dapat diakses pemilik modul atau Learner pada modul terbit. Impor CSV tetap tidak mengimpor berkas gambar.
+- Teks soal, pilihan, dan pembahasan pada bank Pre-test/Post-test dan kuis unit disimpan sebagai teks polos. Server menghapus tag HTML dan mendekode entitas saat simpan, mempertahankan baris baru serta karakter teks biasa seperti tanda `<`.
+- Gambar dan pemformatan HTML tidak didukung pada teks soal, pilihan, atau pembahasan. Command pembersihan data lama menyediakan mode `--dry-run` dan mode penerapan eksplisit; pembersihan tidak dijalankan otomatis.
 - Tampilan daftar soal kuis unit menyusun pilihan jawaban secara vertikal. Tombol Simpan Pengaturan pada bank soal sejajar dengan kolom jumlah soal. Tombol Batal dan tombol close pada form Admin/Superadmin memiliki konten yang terpusat konsisten.
 
 | ID | Kriteria Penerimaan | Kebutuhan |
 |---|---|---|
 | AC-59 | Admin dapat menambah beberapa soal kuis unit sekaligus atau mengimpor CSV melalui template dan pratinjau yang dapat diedit; semua format soal didukung, seluruh batch divalidasi server dan disimpan bersama atau tidak ada yang disimpan bila ada kesalahan | FR-A11, AC-42 |
-| AC-60 | Admin memformat teks soal dan pembahasan dengan bold, italic, underline, atau daftar; format aman tersimpan dan tampil, sedangkan markup/atribut berbahaya tidak dijalankan | FR-A05, FR-A11, NFR-18 |
+| AC-60 | Saat soal Pre-test/Post-test atau kuis unit disimpan melalui input manual, batch, atau CSV, server menghapus tag HTML dan mendekode entitas pada teks soal, pilihan, dan pembahasan; baris baru dan tanda `<` yang merupakan teks biasa tetap dipertahankan | FR-A05, FR-A11 |
 | AC-61 | Pilihan jawaban pada daftar kuis unit tampil vertikal; tombol Simpan Pengaturan sejajar dengan kolom jumlah soal; tombol Batal dan close terpusat pada form Admin/Superadmin | FR-A05, FR-A11 |
-| AC-62 | Admin mengunggah gambar pada teks soal atau pembahasan manual; hanya JPG/JPEG/PNG maksimal 10 MB dan maksimal 5 gambar per teks diterima, gambar disimpan privat, tampil di daftar/pratinjau Admin, dan hanya tersedia bagi Learner untuk modul terbit | FR-A05, FR-A11, NFR-18 |
+| AC-62 | Command pembersihan soal lama melaporkan jumlah dan contoh perubahan tanpa mengubah data pada mode `--dry-run`, serta hanya mengubah data bila mode penerapan dipilih secara eksplisit | FR-A05, FR-A11 |

@@ -19,6 +19,7 @@ class LearnerModuleSummaryResource extends JsonResource
                 : '/storage/'.ltrim($this->cover_image, '/'),
             'active_unit_count' => (int) $this->active_unit_count,
             'estimated_duration' => (int) ($this->estimated_duration ?? 0),
+            'status' => $this->learner_status,
             'progress_percentage' => (int) $this->progress_percentage,
             'progress' => [
                 'completed_steps' => (int) $this->progress_summary['completed_steps'],

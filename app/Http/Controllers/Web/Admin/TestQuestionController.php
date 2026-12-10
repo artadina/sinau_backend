@@ -9,7 +9,6 @@ use App\Http\Requests\Admin\UpdateQuestionSettingsRequest;
 use App\Http\Requests\Admin\UpdateTestQuestionRequest;
 use App\Models\Module;
 use App\Models\TestQuestion;
-use App\Services\QuestionHtmlSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,19 +17,12 @@ use Illuminate\View\View;
 
 class TestQuestionController extends Controller
 {
-    public function __construct(private readonly QuestionHtmlSanitizer $questionHtmlSanitizer) {}
-
     // FR-A05, AB-12
     public function index(Module $module, string $type): View
     {
         $this->ensureValidType($type);
 
         $questions = $module->testQuestions()->where('type', $type)->orderBy('id')->get();
-        foreach ($questions as $question) {
-            $question->setAttribute('question_text_html', $this->questionHtmlSanitizer->sanitize($question->question_text, $module));
-            $question->setAttribute('explanation_html', $this->questionHtmlSanitizer->sanitize($question->explanation, $module));
-        }
-
         return view('admin.questions.index', [
             'module' => $module,
             'type' => $type,
@@ -80,7 +72,6 @@ class TestQuestionController extends Controller
         $this->ensureValidType($type);
         $data = $request->validated();
         unset($data['type']);
-        $data = $this->sanitizeQuestionText($data, $module);
         $data['correct_key'] = $data['correct_keys'][0];
         $module->testQuestions()->create($data + ['type' => $type]);
 
@@ -104,11 +95,6 @@ class TestQuestionController extends Controller
                 'import_mode' => 'Mode Ganti semua hanya tersedia untuk impor CSV.',
             ]);
         }
-        $questions = array_map(
-            fn (array $question): array => $this->sanitizeQuestionText($question, $module),
-            $questions,
-        );
-
         DB::transaction(function () use ($module, $type, $questions, $importMode): void {
             $lockedModule = Module::query()->lockForUpdate()->findOrFail($module->id);
             abort_unless(in_array($lockedModule->status, ['draft', 'revision_required'], true), 403);
@@ -154,7 +140,6 @@ class TestQuestionController extends Controller
         $this->assertQuestionType($type, $question);
         $data = $request->validated();
         unset($data['type']);
-        $data = $this->sanitizeQuestionText($data, $module);
         $data['correct_key'] = $data['correct_keys'][0];
         $question->update($data);
 
@@ -235,15 +220,6 @@ class TestQuestionController extends Controller
     {
         $this->ensureValidType($type);
         abort_unless($question->type === $type, 404);
-    }
-
-    private function sanitizeQuestionText(array $data, Module $module): array
-    {
-        foreach (['question_text', 'explanation'] as $field) {
-            $data[$field] = $this->questionHtmlSanitizer->sanitize($data[$field], $module);
-        }
-
-        return $data;
     }
 
     // FR-A05, PS-30: keep configured attempts within the remaining bank after destructive changes.

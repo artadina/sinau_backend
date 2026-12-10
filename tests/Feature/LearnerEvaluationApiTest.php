@@ -36,10 +36,11 @@ class LearnerEvaluationApiTest extends TestCase
                 'Ini hanya untuk mengetahui pemahaman awalmu, bukan penilaian',
             );
 
-        $this->withToken($token)->postJson("/api/modules/{$module->id}/pre-test/attempts")
+        $start = $this->withToken($token)->postJson("/api/modules/{$module->id}/pre-test/attempts")
             ->assertCreated()
             ->assertJsonPath('data.type', 'pre')
             ->assertJsonPath('data.questions.0.question_text', 'Soal pre 1');
+        $this->assertNotNull(TestAttempt::query()->findOrFail($start->json('data.attempt_id'))->last_activity_at);
     }
 
     // FR-L17, FR-L22, AC-19, AC-20, AC-21: unit access, start, and idempotent resume.
@@ -62,6 +63,10 @@ class LearnerEvaluationApiTest extends TestCase
             ->assertJsonMissingPath('data.questions.0.explanation');
         $attemptId = $start->json('data.attempt_id');
         $questionIds = collect($start->json('data.questions'))->pluck('id')->all();
+        $previousActivity = now()->subMinute();
+        DB::table('test_attempts')->where('id', $attemptId)->update([
+            'last_activity_at' => $previousActivity,
+        ]);
 
         $this->withToken($this->token($learner))
             ->postJson("/api/modules/{$module->id}/tests/pre/start")
@@ -75,6 +80,9 @@ class LearnerEvaluationApiTest extends TestCase
             ->putJson("/api/test-attempts/{$attemptId}/answers", [
                 'answers' => [['question_id' => $questionIds[0], 'selected_keys' => ['A']]],
             ])->assertOk();
+        $this->assertTrue(
+            TestAttempt::query()->findOrFail($attemptId)->last_activity_at->greaterThan($previousActivity),
+        );
 
         $resume = $this->withToken($this->token($learner))
             ->postJson("/api/modules/{$module->id}/tests/pre/start")

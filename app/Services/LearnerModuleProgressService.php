@@ -8,7 +8,7 @@ use Illuminate\Support\Facades\DB;
 
 class LearnerModuleProgressService
 {
-    // FR-L37, AC-65: calculate pre-test, active-unit, and post-test steps in bounded batch queries.
+    // FR-L08, FR-L26, FR-L27, FR-L37: aggregate activity status and progress in bounded batch queries.
     public function summaries(EloquentCollection $modules, int $userId): array
     {
         $moduleIds = $modules->modelKeys();
@@ -32,6 +32,7 @@ class LearnerModuleProgressService
                 'units.sequence_order',
                 'progress.id as progress_id',
                 'progress.is_completed',
+                'progress.updated_at as progress_updated_at',
             ])
             ->groupBy('module_id');
 
@@ -39,7 +40,7 @@ class LearnerModuleProgressService
             ->where('user_id', $userId)
             ->whereIn('module_id', $moduleIds)
             ->whereIn('type', ['pre', 'post'])
-            ->selectRaw('module_id, type, COUNT(*) as attempt_count, SUM(CASE WHEN completed_at IS NOT NULL THEN 1 ELSE 0 END) as completed_count')
+            ->selectRaw('module_id, type, COUNT(*) as attempt_count, SUM(CASE WHEN completed_at IS NOT NULL THEN 1 ELSE 0 END) as completed_count, MAX(last_activity_at) as last_activity_at')
             ->groupBy('module_id', 'type')
             ->get()
             ->groupBy('module_id');
@@ -56,6 +57,16 @@ class LearnerModuleProgressService
             $preCompleted = (int) ($pre->completed_count ?? 0) > 0;
             $postCompleted = (int) ($post->completed_count ?? 0) > 0;
             $postUnlocked = $unitsTotal > 0 && $unitsCompleted === $unitsTotal;
+            $moduleCompleted = $postCompleted && $unitsTotal > 0 && $unitsCompleted === $unitsTotal;
+            $hasPreAttempt = (int) ($pre->attempt_count ?? 0) > 0;
+            $hasUnitProgress = $units->contains(fn (object $unit): bool => $unit->progress_id !== null);
+            $status = $moduleCompleted
+                ? 'completed'
+                : ($hasPreAttempt || $hasUnitProgress ? 'in_progress' : 'not_started');
+            $activityTimestamps = collect([
+                $attempts->max('last_activity_at'),
+                $units->max('progress_updated_at'),
+            ])->filter()->sort()->values();
             $completedSteps = $unitsCompleted + (int) $preCompleted + (int) $postCompleted;
             $totalSteps = $unitsTotal + 2;
             $percentage = (int) round($completedSteps / $totalSteps * 100);
@@ -93,6 +104,8 @@ class LearnerModuleProgressService
             ];
 
             $summaries[$moduleId] = [
+                'status' => $status,
+                'last_activity_at' => $activityTimestamps->last(),
                 'progress_percentage' => $percentage,
                 'completed_steps' => $completedSteps,
                 'total_steps' => $totalSteps,
@@ -109,6 +122,33 @@ class LearnerModuleProgressService
         }
 
         return $summaries;
+    }
+
+    // FR-L08, FR-L26: share deterministic learner-status ordering between module and progress lists.
+    public function sortModulesByLearnerStatus(EloquentCollection $modules, array $summaries): EloquentCollection
+    {
+        $priority = ['in_progress' => 0, 'not_started' => 1, 'completed' => 2];
+
+        return $modules->sort(function ($left, $right) use ($summaries, $priority): int {
+            $leftSummary = $summaries[(int) $left->id];
+            $rightSummary = $summaries[(int) $right->id];
+            $statusDifference = $priority[$leftSummary['status']] - $priority[$rightSummary['status']];
+            if ($statusDifference !== 0) {
+                return $statusDifference;
+            }
+
+            if ($leftSummary['status'] === 'in_progress') {
+                $activityDifference = strcmp(
+                    (string) $rightSummary['last_activity_at'],
+                    (string) $leftSummary['last_activity_at'],
+                );
+                if ($activityDifference !== 0) {
+                    return $activityDifference;
+                }
+            }
+
+            return (int) $left->id <=> (int) $right->id;
+        })->values();
     }
 
     private function testStepStatus(?object $attempts): string

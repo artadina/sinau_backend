@@ -96,10 +96,6 @@ if (document.querySelector('[data-material-editor]')) {
     import('./material-editor').then(({ initializeMaterialEditors }) => initializeMaterialEditors());
 }
 
-if (document.querySelector('[data-question-rich-editor]')) {
-    import('./question-text-editor').then(({ initializeQuestionTextEditors }) => initializeQuestionTextEditors());
-}
-
 if (document.querySelector('[data-question-bank]') || document.querySelector('[data-question-import-page]') || document.querySelector('[data-question-format-form]')) {
     import('./question-bank').then(({ initializeQuestionBank, initializeQuestionImportPage, initializeQuestionFormatForms }) => {
         initializeQuestionBank();

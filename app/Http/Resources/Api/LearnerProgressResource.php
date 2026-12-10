@@ -14,6 +14,7 @@ class LearnerProgressResource extends JsonResource
 
         return [
             'module' => $this->resource['module'],
+            'status' => $this->resource['status'],
             'progress_percent' => (int) $this->resource['progress_percent'],
             'progress' => $this->resource['progress'],
             'units_completed' => (int) $this->resource['units_completed'],

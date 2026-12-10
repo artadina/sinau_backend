@@ -191,6 +191,43 @@ class LearnerHistoryApiTest extends TestCase
         $this->assertSame('not_started', $byModule[$readyModule->id]['post_test']['status']);
     }
 
+    // FR-L26, FR-L27: progress status ordering matches the module list and excludes drafts.
+    public function test_progress_orders_module_status_by_latest_activity_and_completion_state(): void
+    {
+        $learner = $this->learner();
+        $notStarted = $this->module();
+        $olderProgress = $this->module();
+        $olderUnit = $this->unit($olderProgress, 1);
+        $newerPreTest = $this->module();
+        $this->attempt($learner, $newerPreTest, 'pre', 0, null);
+
+        $completed = $this->module();
+        $completedUnit = $this->unit($completed, 1);
+        $draft = $this->module('draft');
+        $draftUnit = $this->unit($draft, 1);
+
+        $this->recordProgress($learner, $olderUnit, false, now()->subDay());
+        $this->recordProgress($learner, $completedUnit, true, now()->subDays(2));
+        $this->attempt($learner, $completed, 'post', 80, now()->subDays(2));
+        $this->recordProgress($learner, $draftUnit, true);
+        $this->attempt($learner, $draft, 'post', 100, now());
+
+        $rows = $this->withToken($this->token($learner))->getJson('/api/progress')
+            ->assertOk()
+            ->json('data');
+        $moduleIds = array_map(fn (array $row): int => (int) $row['module']['id'], $rows);
+
+        $this->assertSame(
+            [$newerPreTest->id, $olderProgress->id, $notStarted->id, $completed->id],
+            $moduleIds,
+        );
+        $this->assertSame(
+            ['in_progress', 'in_progress', 'not_started', 'completed'],
+            array_column($rows, 'status'),
+        );
+        $this->assertNotContains($draft->id, $moduleIds);
+    }
+
     // FR-L24, FR-L25, AC-30: retain one available comparison score without inventing a difference.
     public function test_history_comparison_returns_null_for_a_missing_test_side(): void
     {
@@ -398,14 +435,14 @@ class LearnerHistoryApiTest extends TestCase
         ]);
     }
 
-    private function recordProgress(User $learner, Unit $unit, bool $completed): void
+    private function recordProgress(User $learner, Unit $unit, bool $completed, ?Carbon $updatedAt = null): void
     {
         DB::table('learner_unit_progress')->insert([
             'user_id' => $learner->id,
             'unit_id' => $unit->id,
             'last_video_pos' => $completed ? 300 : 60,
             'is_completed' => $completed,
-            'updated_at' => now(),
+            'updated_at' => $updatedAt ?? now(),
         ]);
     }
 }

@@ -103,6 +103,8 @@ class LearnerEvaluationController extends Controller
             ->whereNull('completed_at')->latest('id')->first();
 
         if ($running !== null) {
+            $running->update(['last_activity_at' => now()]);
+
             return $this->runningTestResponse($running, 'Pengerjaan tes dilanjutkan.');
         }
 
@@ -126,6 +128,7 @@ class LearnerEvaluationController extends Controller
                 'type' => $type,
                 'score' => 0,
                 'completed_at' => null,
+                'last_activity_at' => now(),
             ]);
             foreach ($selected as $question) {
                 TestAttemptAnswer::query()->create([
@@ -156,7 +159,7 @@ class LearnerEvaluationController extends Controller
         $allowed = $attempt->answers->keyBy('question_id');
         $saved = [];
 
-        DB::transaction(function () use ($request, $allowed, &$saved): void {
+        DB::transaction(function () use ($request, $allowed, &$saved, $attempt): void {
             foreach ($request->validated('answers') as $input) {
                 $questionId = (int) $input['question_id'];
                 if (! $allowed->has($questionId)) {
@@ -187,6 +190,8 @@ class LearnerEvaluationController extends Controller
                 ]);
                 $saved[] = $questionId;
             }
+
+            $attempt->update(['last_activity_at' => now()]);
         });
 
         return response()->json(['message' => 'Jawaban berhasil disimpan.', 'data' => [
@@ -241,6 +246,7 @@ class LearnerEvaluationController extends Controller
             $lockedAttempt->update([
                 'score' => number_format((float) $score, 2, '.', ''),
                 'completed_at' => $completedAt,
+                'last_activity_at' => $completedAt,
             ]);
 
             $newBadge = $this->awardPostTestBadgeIfEligible($lockedAttempt);

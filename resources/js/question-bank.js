@@ -1,5 +1,3 @@
-import { initializeQuestionTextEditors } from './question-text-editor';
-
 const csvHeaders = [
     'question_text',
     'question_format',
@@ -317,7 +315,6 @@ function initializeQuestionEditor(root, questions, validationErrors, sourceLines
             card.append(lineInput);
         }
         list.append(card);
-        initializeQuestionTextEditors(card);
         syncQuestionFormat(card);
 
         // FR-A05, AC-48: set checkbox inputs before restoring multiple imported answer keys.

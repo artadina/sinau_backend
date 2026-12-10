@@ -18,13 +18,14 @@ class LearnerHistoryService
     // FR-L26, FR-L27, FR-L37, AC-17, AC-30, AC-65: aggregate the authenticated Learner's published-module state.
     public function progress(int $userId): array
     {
-        $modules = Module::query()->published()->orderBy('title')->get(['id', 'title']);
+        $modules = Module::query()->published()->orderBy('id')->get(['id', 'title']);
         if ($modules->isEmpty()) {
             return [];
         }
 
         $moduleIds = collect($modules->modelKeys());
         $progressByModule = $this->moduleProgress->summaries($modules, $userId);
+        $modules = $this->moduleProgress->sortModulesByLearnerStatus($modules, $progressByModule);
         $attemptCounts = TestAttempt::query()
             ->where('user_id', $userId)
             ->whereIn('module_id', $moduleIds)
@@ -67,6 +68,8 @@ class LearnerHistoryService
 
             return [
                 'module' => ['id' => $moduleId, 'title' => $module->title],
+                'status' => $progress['status'],
+                'last_activity_at' => $progress['last_activity_at'],
                 'progress_percent' => $progress['progress_percentage'],
                 'progress' => [
                     'completed_steps' => $progress['completed_steps'],

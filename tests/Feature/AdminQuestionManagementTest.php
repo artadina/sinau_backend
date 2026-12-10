@@ -70,7 +70,7 @@ class AdminQuestionManagementTest extends TestCase
 
         $this->actingAs($admin);
         $this->put(route('admin.modules.questions.update', [$module, 'pre', $preQuestion]), $this->questionData([
-            'question_text' => 'Soal Pre-test diperbarui',
+            'question_text' => '<p>Soal Pre-test <b>diperbarui</b></p>',
             'type' => 'pre',
         ]))->assertRedirect(route('admin.modules.questions.index', [$module, 'pre']));
 
@@ -146,7 +146,8 @@ class AdminQuestionManagementTest extends TestCase
             ->assertSee('Checkbox')
             ->assertSee('Pilihan A')
             ->assertSee('Opsional')
-            ->assertSee('data-question-add-image', false);
+            ->assertSee('name="question_text"', false)
+            ->assertDontSee('data-question-add-image', false);
 
         $this->post(route('admin.modules.questions.store', [$module, 'pre']), [
             'type' => 'pre',
@@ -173,6 +174,8 @@ class AdminQuestionManagementTest extends TestCase
             ->post(route('admin.modules.questions.store', [$module, 'pre']), $this->questionData([
                 'type' => 'pre',
                 'question_format' => 'checkbox',
+                'question_text' => '<p>Soal <b>teks</b></p>',
+                'options' => ['A' => 'A &amp; B', 'B' => 'Pilihan B', 'C' => 'Pilihan C'],
                 'correct_keys' => ['A', 'C'],
             ]))
             ->assertRedirect(route('admin.modules.questions.index', [$module, 'pre']));
@@ -180,6 +183,8 @@ class AdminQuestionManagementTest extends TestCase
         $checkbox = $module->testQuestions()->firstOrFail();
         $this->assertSame('checkbox', $checkbox->question_format);
         $this->assertSame(['A', 'C'], $checkbox->answer_keys);
+        $this->assertSame('Soal teks', $checkbox->question_text);
+        $this->assertSame('A & B', $checkbox->options['A']);
 
         $this->post(route('admin.modules.questions.store', [$module, 'post']), $this->questionData([
             'type' => 'post',
@@ -195,12 +200,14 @@ class AdminQuestionManagementTest extends TestCase
 
         $this->post(route('admin.units.quizzes.store', $unit), $this->questionData([
             'question_format' => 'checkbox',
+            'question_text' => '<p>Kuis<br>baris</p>',
             'correct_keys' => ['B', 'C'],
         ]))->assertRedirect(route('admin.units.quizzes.index', $unit));
 
         $quiz = $unit->quizzes()->firstOrFail();
         $this->assertSame('checkbox', $quiz->question_format);
         $this->assertSame(['B', 'C'], $quiz->answer_keys);
+        $this->assertSame("Kuis\nbaris", $quiz->question_text);
 
         $this->post(route('admin.units.quizzes.store', $unit), $this->questionData([
             'question_format' => 'true_false',
@@ -212,8 +219,8 @@ class AdminQuestionManagementTest extends TestCase
         $this->assertSame(['A'], $trueFalseQuiz->answer_keys);
     }
 
-    // FR-A05, FR-A11, AC-62: owners upload private images for question and explanation text.
-    public function test_admin_can_upload_and_display_private_question_images(): void
+    // FR-A05, FR-A11: question text is plain while private image uploads remain access controlled.
+    public function test_question_image_upload_is_private_and_html_is_not_saved_in_question_text(): void
     {
         Storage::fake('local');
 
@@ -243,12 +250,12 @@ class AdminQuestionManagementTest extends TestCase
             ->assertRedirect(route('admin.modules.questions.index', [$module, 'pre']));
 
         $storedQuestion = $module->testQuestions()->firstOrFail();
-        $this->assertStringContainsString($imageUrl, $storedQuestion->question_text);
-        $this->assertStringNotContainsString('https://untrusted.example', $storedQuestion->question_text);
+        $this->assertSame('Perhatikan gambar.', $storedQuestion->question_text);
 
         $this->get(route('admin.modules.questions.index', [$module, 'pre']))
             ->assertOk()
-            ->assertSee('<img src="'.$imageUrl.'"', false);
+            ->assertSee('Perhatikan gambar.')
+            ->assertDontSee('<img', false);
 
         $otherAdmin = $this->admin();
         $this->actingAs($otherAdmin)->get($imageUrl)->assertNotFound();
@@ -261,39 +268,10 @@ class AdminQuestionManagementTest extends TestCase
             'active_from' => today(),
             'active_until' => today()->addDay(),
         ]);
-        $this->actingAs($learner)->get($imageUrl)->assertOk();
+        $this->actingAs($learner)->get($imageUrl)->assertNotFound();
     }
 
-    // FR-A05, FR-A11, AC-62: enforce the image count in server-side question validation.
-    public function test_question_text_rejects_more_than_five_images(): void
-    {
-        $admin = $this->admin();
-        $module = $this->module($admin);
-        $imageUrl = '/modules/'.$module->id.'/question-images/123e4567-e89b-12d3-a456-426614174000.png';
-        $questionText = '<p>Soal bergambar</p>'.str_repeat('<img src="'.$imageUrl.'" alt="gambar">', 6);
-
-        $this->actingAs($admin)
-            ->post(route('admin.modules.questions.store', [$module, 'pre']), $this->questionData([
-                'type' => 'pre',
-                'question_text' => $questionText,
-            ]))
-            ->assertSessionHasErrors(['question_text']);
-
-        $this->assertDatabaseCount('test_questions', 0);
-
-        $this->post(route('admin.modules.questions.bulk', [$module, 'pre']), [
-            'source' => 'manual',
-            'questions' => [
-                $this->questionData([
-                    'explanation' => '<p>Pembahasan</p>'.str_repeat('<img src="'.$imageUrl.'" alt="gambar">', 6),
-                ]),
-            ],
-        ])->assertSessionHasErrors(['questions.0.explanation']);
-
-        $this->assertDatabaseCount('test_questions', 0);
-    }
-
-    // FR-A05, FR-A11, AC-62: reject non-image formats and images larger than ten megabytes.
+    // FR-A05, FR-A11: keep private image upload validation explicit.
     public function test_question_image_upload_validates_format_and_file_size(): void
     {
         Storage::fake('local');
@@ -382,8 +360,9 @@ class AdminQuestionManagementTest extends TestCase
                 'source' => 'manual',
                 'questions' => [
                     $this->questionData([
-                        'question_text' => 'Soal batch satu',
-                        'options' => ['A' => 'Satu', 'B' => 'Dua'],
+                        'question_text' => '<p>Soal batch <b>satu</b></p>',
+                        'options' => ['A' => 'Satu &amp; dua', 'B' => 'Jawaban lain'],
+                        'explanation' => '<p>Periksa <b>lagi</b>.</p>',
                     ]),
                     $this->questionData([
                         'question_text' => 'Soal batch dua',
@@ -411,6 +390,9 @@ class AdminQuestionManagementTest extends TestCase
             'type' => 'pre',
             'question_text' => 'Soal batch dua',
         ]);
+        $this->assertSame('Soal batch satu', $module->testQuestions()->firstOrFail()->question_text);
+        $this->assertSame('Satu & dua', $module->testQuestions()->firstOrFail()->options['A']);
+        $this->assertSame('Periksa lagi.', $module->testQuestions()->firstOrFail()->explanation);
         $this->assertSame(
             ['A', 'C'],
             $module->testQuestions()->where('question_text', 'Soal checkbox')->firstOrFail()->answer_keys,
@@ -584,8 +566,8 @@ class AdminQuestionManagementTest extends TestCase
         $this->assertDatabaseMissing('unit_quizzes', ['id' => $quiz->id]);
     }
 
-    // FR-A11, AC-59, AC-60: unit quiz batches validate atomically and sanitize rich text.
-    public function test_admin_can_import_unit_quiz_batch_and_store_safe_rich_text(): void
+    // FR-A11, AC-59, AC-60: CSV quiz batches save plain text and preserve entities, comparisons, and line breaks.
+    public function test_admin_can_import_unit_quiz_batch_and_store_plain_text(): void
     {
         $admin = $this->admin();
         $module = $this->module($admin);
@@ -609,8 +591,9 @@ class AdminQuestionManagementTest extends TestCase
             'source' => 'csv',
             'questions' => [
                 $this->questionData([
-                    'question_text' => '<p><strong>Soal tebal</strong><script>alert(1)</script></p>',
-                    'explanation' => '<p><u>Pembahasan garis bawah</u></p>',
+                    'question_text' => '<p>Soal <b>tebal</b> &amp; aman<br>5 &lt; 10</p>',
+                    'options' => ['A' => 'A &amp; B', 'B' => 'Pilihan kedua', 'C' => 'Pilihan ketiga'],
+                    'explanation' => '<p>Baris <b>pertama</b><br>5 &lt; 10</p>',
                 ]),
                 $this->questionData([
                     'question_text' => '<p>Soal kedua</p>',
@@ -626,9 +609,11 @@ class AdminQuestionManagementTest extends TestCase
         $this->assertDatabaseCount('unit_quizzes', 3);
         $this->assertDatabaseHas('unit_quizzes', [
             'unit_id' => $unit->id,
-            'question_text' => '<p><strong>Soal tebal</strong></p>',
-            'explanation' => '<p><u>Pembahasan garis bawah</u></p>',
+            'question_text' => "Soal tebal & aman\n5 < 10",
+            'explanation' => "Baris pertama\n5 < 10",
         ]);
+        $firstQuiz = $unit->quizzes()->orderBy('id')->firstOrFail();
+        $this->assertSame('A & B', $firstQuiz->options['A']);
         $this->assertSame(
             ['A', 'C'],
             $unit->quizzes()->where('question_format', 'checkbox')->firstOrFail()->answer_keys,
@@ -636,8 +621,23 @@ class AdminQuestionManagementTest extends TestCase
 
         $this->get(route('admin.units.quizzes.index', $unit))
             ->assertOk()
-            ->assertSee('<strong>Soal tebal</strong>', false)
-            ->assertSee('<u>Pembahasan garis bawah</u>', false);
+            ->assertSee('Soal tebal & aman')
+            ->assertDontSee('<strong>Soal tebal', false);
+
+        $this->post(route('admin.units.quizzes.bulk', $unit), [
+            'source' => 'manual',
+            'questions' => [
+                $this->questionData([
+                    'question_text' => '<p>Kuis <b>manual</b></p>',
+                    'explanation' => '5 &lt; 10',
+                ]),
+            ],
+        ])->assertRedirect(route('admin.units.quizzes.index', $unit));
+        $this->assertDatabaseHas('unit_quizzes', [
+            'unit_id' => $unit->id,
+            'question_text' => 'Kuis manual',
+            'explanation' => '5 < 10',
+        ]);
 
         $this->post(route('admin.units.quizzes.bulk', $unit), [
             'source' => 'manual',
@@ -647,7 +647,46 @@ class AdminQuestionManagementTest extends TestCase
             ],
         ])->assertSessionHasErrors(['questions.1.question_text']);
 
-        $this->assertDatabaseCount('unit_quizzes', 3);
+        $this->assertDatabaseCount('unit_quizzes', 4);
+    }
+
+    // FR-A05, FR-A11, AC-62: dry-run reports legacy changes without mutating either question table.
+    public function test_question_cleanup_command_dry_run_does_not_change_data_and_apply_cleans_both_tables(): void
+    {
+        $admin = $this->admin();
+        $module = $this->module($admin);
+        $unit = $this->unit($module);
+        $testQuestion = $this->createTestQuestion($module, 'pre', '<p>Bank <b>lama</b></p>');
+        $quiz = $this->createQuiz($unit, '<p>Kuis lama</p>');
+        $testQuestion->update([
+            'options' => ['A' => 'A &amp; B', 'B' => 'Pilihan B', 'C' => 'Pilihan C'],
+            'explanation' => '<p>Bahas<br>baris</p>',
+        ]);
+        $quiz->update(['options' => ['A' => 'Satu <b>tebal</b>', 'B' => 'Pilihan B', 'C' => 'Pilihan C']]);
+
+        $this->assertSame(0, \Illuminate\Support\Facades\Artisan::call('questions:clean-plain-text', [
+            '--dry-run' => true,
+        ]));
+        $output = \Illuminate\Support\Facades\Artisan::output();
+        $this->assertStringContainsString('Baris soal berubah: 2', $output);
+        $this->assertStringContainsString('=>', $output);
+        $this->assertDatabaseHas('test_questions', [
+            'id' => $testQuestion->id,
+            'question_text' => '<p>Bank <b>lama</b></p>',
+        ]);
+        $this->assertDatabaseHas('unit_quizzes', [
+            'id' => $quiz->id,
+            'question_text' => '<p>Kuis lama</p>',
+        ]);
+
+        $this->assertSame(0, \Illuminate\Support\Facades\Artisan::call('questions:clean-plain-text', [
+            '--apply' => true,
+        ]));
+        $this->assertSame('Bank lama', $testQuestion->fresh()->question_text);
+        $this->assertSame("Bahas\nbaris", $testQuestion->fresh()->explanation);
+        $this->assertSame('A & B', $testQuestion->fresh()->options['A']);
+        $this->assertSame('Kuis lama', $quiz->fresh()->question_text);
+        $this->assertSame('Satu tebal', $quiz->fresh()->options['A']);
     }
 
     // FR-A11, AC-59, PS-30: CSV replacement validates final bounds before changing old quiz rows.

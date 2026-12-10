@@ -557,6 +557,7 @@ Modul tersedia hanya bila statusnya `published` dan tanggal hari ini berada di a
       "cover": "/storage/module-covers/supply-chain.jpg",
       "active_unit_count": 3,
       "estimated_duration": 900,
+      "status": "in_progress",
       "progress_percentage": 40,
       "progress": {
         "completed_steps": 2,
@@ -569,6 +570,8 @@ Modul tersedia hanya bila statusnya `published` dan tanggal hari ini berada di a
 ```
 
 `cover` adalah URL/path gambar sampul atau `null`. `active_unit_count` menghitung unit aktif saja. `estimated_duration` adalah jumlah durasi unit aktif yang memiliki durasi, dalam detik. `progress_percentage` menghitung langkah selesai dibagi jumlah langkah (pre-test + unit aktif + post-test), dibulatkan ke bilangan bulat. Langkah tes dihitung selesai bila ada attempt tes selesai. `progress` berisi jumlah langkah selesai/total dan label posisi; label dapat berupa `Menunggu pre-test`, `Unit 2 dari 3`, `Menunggu post-test`, atau `Selesai`. Progres dihitung dari keadaan terkini dan tidak disimpan; perubahan jumlah unit langsung mengubah denominator.
+
+`status` modul bernilai `in_progress`, `not_started`, atau `completed`. `completed` berarti post-test selesai setelah seluruh unit aktif selesai, sesuai syarat lencana. `in_progress` berarti ada attempt pre-test (sedang atau selesai) atau baris progres unit aktif; selain itu `not_started`. Urutan respons: `in_progress` dengan aktivitas terbaru lebih dahulu, lalu `not_started`, lalu `completed`. Jika waktunya sama atau tidak ada aktivitas, ID modul menaik menjadi pemutus urutan yang stabil.
 
 **Error:** `401` sesi tidak valid; `403` role bukan Learner atau consent belum diberikan (`consent_required`); `429` terlalu banyak permintaan.
 
@@ -1156,13 +1159,14 @@ Semua endpoint riwayat, progres, dan lencana memerlukan Bearer token Sanctum mil
 
 ### GET /api/progress
 
-Mengembalikan semua modul `published` dalam periode aktif, masing-masing satu kali, beserta ringkasan progres Learner. `data` selalu berupa daftar; modul yang belum memiliki progres atau riwayat tetap memuat skor `null` dan status tes yang sesuai. Daftar hanya kosong bila tidak ada modul terbit yang tersedia.
+Mengembalikan semua modul `published` dalam periode aktif, masing-masing satu kali, beserta ringkasan progres Learner. `data` selalu berupa daftar; modul yang belum memiliki progres atau riwayat tetap memuat skor `null` dan status tes yang sesuai. Daftar hanya kosong bila tidak ada modul terbit yang tersedia. Urutannya sama dengan `GET /api/modules`: `in_progress` (aktivitas terbaru dahulu), `not_started`, kemudian `completed`; ID modul menaik memutus hasil dengan prioritas dan waktu aktivitas sama.
 
 **Respons sukses `200 OK`:** `data` adalah array dengan bentuk berikut.
 
 | Field | Tipe | Keterangan |
 |---|---|---|
 | `module` | object | `{id: integer, title: string}` |
+| `status` | string | `in_progress`, `not_started`, atau `completed`, mengikuti definisi dan syarat lencana di `GET /api/modules` |
 | `progress_percent` | integer | Persentase langkah pre-test + unit aktif + post-test selesai dibagi total langkah, dibulatkan |
 | `progress` | object | `completed_steps`, `total_steps`, `position_label`, dan `steps` berisi status langkah |
 | `units_completed` | integer | Jumlah unit aktif yang selesai |
@@ -1190,6 +1194,7 @@ Contoh respons dari test fitur:
         "id": 1,
         "title": "Modul Riwayat 6b116df826454"
       },
+      "status": "in_progress",
       "progress_percent": 75,
       "progress": {
         "completed_steps": 3,

@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
-use App\Rules\MaxQuestionImages;
+use App\Services\QuestionTextSanitizer;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -14,8 +14,10 @@ abstract class QuestionFormRequest extends FormRequest
         return true;
     }
 
+    // FR-A05, FR-A11: sanitize single-question text and options before validation and storage.
     protected function prepareForValidation(): void
     {
+        $sanitizer = app(QuestionTextSanitizer::class);
         $format = $this->input('question_format', 'multiple_choice');
         $options = $this->input('options');
 
@@ -34,7 +36,20 @@ abstract class QuestionFormRequest extends FormRequest
             $correctKeys = [$this->input('correct_key')];
         }
 
+        if (is_array($options)) {
+            $options = array_map(
+                fn (mixed $option): mixed => is_string($option) ? $sanitizer->sanitize($option) : $option,
+                $options,
+            );
+        }
+
         $this->merge([
+            'question_text' => is_string($this->input('question_text')) || $this->input('question_text') === null
+                ? $sanitizer->sanitize($this->input('question_text'))
+                : $this->input('question_text'),
+            'explanation' => is_string($this->input('explanation')) || $this->input('explanation') === null
+                ? $sanitizer->sanitize($this->input('explanation'))
+                : $this->input('explanation'),
             'question_format' => $format,
             'options' => $options,
             'correct_keys' => $correctKeys,
@@ -56,7 +71,6 @@ abstract class QuestionFormRequest extends FormRequest
                         $fail('Teks soal wajib diisi.');
                     }
                 },
-                new MaxQuestionImages,
             ],
             'question_format' => ['required', 'string', Rule::in(['multiple_choice', 'checkbox', 'true_false'])],
             'options' => [
@@ -120,7 +134,6 @@ abstract class QuestionFormRequest extends FormRequest
                         $fail('Pembahasan wajib diisi.');
                     }
                 },
-                new MaxQuestionImages,
             ],
         ];
     }

@@ -159,7 +159,7 @@
                                             <input type="checkbox" name="question_ids[]" value="{{ $question->id }}" form="bank-question-bulk-delete" data-question-selection-item aria-label="Pilih soal {{ $loop->iteration }}" class="mt-1 rounded border-slate-300">
                                         @endif
                                         <span>{{ $loop->iteration }}.</span>
-                                        <div class="question-rich-text-content min-w-0">{!! $question->question_text_html !!}</div>
+                                        <div class="min-w-0 whitespace-pre-line">{{ $question->question_text }}</div>
                                     </div>
                                     <p class="mt-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
                                         {{ ['multiple_choice' => 'Pilihan ganda', 'checkbox' => 'Checkbox', 'true_false' => 'Benar / Salah'][$question->question_format ?? 'multiple_choice'] ?? 'Pilihan ganda' }}
@@ -182,7 +182,7 @@
                             </div>
                             <div class="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600">
                                 <span class="font-semibold">Pembahasan:</span>
-                                <div class="question-rich-text-content">{!! $question->explanation_html !!}</div>
+                                <div class="whitespace-pre-line">{{ $question->explanation }}</div>
                             </div>
                         </article>
                     @endforeach

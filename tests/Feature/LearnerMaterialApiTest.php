@@ -49,6 +49,60 @@ class LearnerMaterialApiTest extends TestCase
             ->assertJsonPath('data.0.progress.position_label', 'Menunggu pre-test');
     }
 
+    // FR-L08, FR-L26, FR-L27: list module status in activity order and keep drafts hidden.
+    public function test_module_list_returns_statuses_and_orders_by_recent_activity_then_state(): void
+    {
+        $learner = $this->learner();
+        $notStarted = $this->module();
+        $olderProgress = $this->module();
+        $olderUnit = $this->unit($olderProgress, 1);
+        $newerPreTest = $this->module();
+        $this->completePreTest($learner, $newerPreTest);
+
+        $completed = $this->module();
+        $completedUnit = $this->unit($completed, 1);
+        DB::table('learner_unit_progress')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $olderUnit->id,
+            'last_video_pos' => 60,
+            'is_completed' => false,
+            'updated_at' => now()->subDay(),
+        ]);
+        DB::table('learner_unit_progress')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $completedUnit->id,
+            'last_video_pos' => 300,
+            'is_completed' => true,
+            'updated_at' => now()->subDays(2),
+        ]);
+        $this->completePreTest($learner, $completed, 'post');
+
+        $draft = $this->module(status: 'draft');
+        $draftUnit = $this->unit($draft, 1);
+        DB::table('learner_unit_progress')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $draftUnit->id,
+            'last_video_pos' => 300,
+            'is_completed' => true,
+            'updated_at' => now(),
+        ]);
+        $this->completePreTest($learner, $draft, 'post');
+
+        $modules = $this->withToken($this->token($learner))->getJson('/api/modules')
+            ->assertOk()
+            ->json('data');
+
+        $this->assertSame(
+            [$newerPreTest->id, $olderProgress->id, $notStarted->id, $completed->id],
+            array_column($modules, 'id'),
+        );
+        $this->assertSame(
+            ['in_progress', 'in_progress', 'not_started', 'completed'],
+            array_column($modules, 'status'),
+        );
+        $this->assertNotContains($draft->id, array_column($modules, 'id'));
+    }
+
     // FR-L08, AC-14: cover paths stay relative so mobile resolves them against its API host.
     public function test_module_cover_is_returned_as_a_host_independent_storage_path(): void
     {

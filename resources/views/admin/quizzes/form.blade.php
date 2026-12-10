@@ -15,22 +15,7 @@
 
             <div>
                 <p id="question_text_label" class="mb-1.5 block text-sm font-semibold text-slate-800">Teks soal atau kasus <span class="text-rose-600" aria-label="wajib diisi">*</span></p>
-                <div data-question-rich-editor
-                    data-question-image-upload-url="{{ route('admin.modules.question-images.store', $module) }}"
-                    data-question-image-prefix="/modules/{{ $module->id }}/question-images/"
-                    class="space-y-2">
-                    <div data-question-rich-toolbar class="question-rich-toolbar" role="toolbar" aria-label="Format teks soal">
-                        @foreach (['bold' => ['Bold', 'Tebal'], 'italic' => ['Italic', 'Miring'], 'underline' => ['Underline', 'Garis bawah'], 'bulletList' => ['List', 'Daftar bullet'], 'orderedList' => ['ListOrdered', 'Daftar bernomor']] as $command => [$icon, $label])
-                            <button type="button" data-question-rich-command="{{ $command }}" aria-label="{{ $label }}" aria-pressed="false" class="question-toolbar-button"><i data-lucide="{{ $icon }}" class="h-4 w-4"></i></button>
-                        @endforeach
-                        <button type="button" data-question-add-image aria-label="Tambah gambar pada teks soal" title="JPG/PNG, maksimal 10 MB; 5 gambar per teks" class="question-toolbar-button"><i data-lucide="ImagePlus" class="h-4 w-4"></i></button>
-                    </div>
-                    <input type="file" data-question-image-input accept="image/jpeg,image/png" class="hidden">
-                    <p data-question-image-error role="alert" class="hidden text-sm text-rose-700"></p>
-                    <div data-question-rich-content class="question-rich-editor question-rich-text-content" role="textbox" aria-labelledby="question_text_label" aria-multiline="true"></div>
-                    <textarea id="question_text" name="question_text" data-question-rich-input class="hidden">{{ old('question_text', $quiz->question_text) }}</textarea>
-                    <p data-question-rich-error role="alert" class="hidden text-sm text-rose-700"></p>
-                </div>
+                <textarea id="question_text" name="question_text" rows="5" required class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm">{{ old('question_text', $quiz->question_text) }}</textarea>
                 @error('question_text')<p class="mt-1.5 text-sm text-rose-700">{{ $message }}</p>@enderror
             </div>
 
@@ -70,22 +55,7 @@
 
             <div>
                 <p id="explanation_label" class="mb-1.5 block text-sm font-semibold text-slate-800">Pembahasan <span class="text-rose-600" aria-label="wajib diisi">*</span></p>
-                <div data-question-rich-editor
-                    data-question-image-upload-url="{{ route('admin.modules.question-images.store', $module) }}"
-                    data-question-image-prefix="/modules/{{ $module->id }}/question-images/"
-                    class="space-y-2">
-                    <div data-question-rich-toolbar class="question-rich-toolbar" role="toolbar" aria-label="Format pembahasan">
-                        @foreach (['bold' => ['Bold', 'Tebal'], 'italic' => ['Italic', 'Miring'], 'underline' => ['Underline', 'Garis bawah'], 'bulletList' => ['List', 'Daftar bullet'], 'orderedList' => ['ListOrdered', 'Daftar bernomor']] as $command => [$icon, $label])
-                            <button type="button" data-question-rich-command="{{ $command }}" aria-label="{{ $label }}" aria-pressed="false" class="question-toolbar-button"><i data-lucide="{{ $icon }}" class="h-4 w-4"></i></button>
-                        @endforeach
-                        <button type="button" data-question-add-image aria-label="Tambah gambar pada pembahasan" title="JPG/PNG, maksimal 10 MB; 5 gambar per teks" class="question-toolbar-button"><i data-lucide="ImagePlus" class="h-4 w-4"></i></button>
-                    </div>
-                    <input type="file" data-question-image-input accept="image/jpeg,image/png" class="hidden">
-                    <p data-question-image-error role="alert" class="hidden text-sm text-rose-700"></p>
-                    <div data-question-rich-content class="question-rich-editor question-rich-text-content" role="textbox" aria-labelledby="explanation_label" aria-multiline="true"></div>
-                    <textarea id="explanation" name="explanation" data-question-rich-input class="hidden">{{ old('explanation', $quiz->explanation) }}</textarea>
-                    <p data-question-rich-error role="alert" class="hidden text-sm text-rose-700"></p>
-                </div>
+                <textarea id="explanation" name="explanation" rows="4" required class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm">{{ old('explanation', $quiz->explanation) }}</textarea>
                 @error('explanation')<p class="mt-1.5 text-sm text-rose-700">{{ $message }}</p>@enderror
             </div>
 

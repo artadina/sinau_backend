@@ -37,12 +37,13 @@ class LearnerMaterialController extends Controller
                     ->where('is_active', true)
                     ->whereNotNull('duration'),
             ], 'duration')
-            ->orderBy('id')
             ->get();
 
         $progressByModule = $moduleProgress->summaries($modules, (int) $request->user()->id);
+        $modules = $moduleProgress->sortModulesByLearnerStatus($modules, $progressByModule);
         $modules->each(function (Module $module) use ($progressByModule): void {
             $summary = $progressByModule[$module->id];
+            $module->setAttribute('learner_status', $summary['status']);
             $module->setAttribute('progress_percentage', $summary['progress_percentage']);
             $module->setAttribute('progress_summary', $summary);
         });

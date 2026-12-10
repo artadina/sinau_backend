@@ -9,7 +9,6 @@ use App\Http\Requests\Admin\UpdateUnitQuizRequest;
 use App\Models\Module;
 use App\Models\Unit;
 use App\Models\UnitQuiz;
-use App\Services\QuestionHtmlSanitizer;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,18 +17,11 @@ use Illuminate\View\View;
 
 class UnitQuizController extends Controller
 {
-    public function __construct(private readonly QuestionHtmlSanitizer $questionHtmlSanitizer) {}
-
     // FR-A11, AB-12
     public function index(Unit $unit): View
     {
         $quizzes = $unit->quizzes()->orderBy('id')->get();
         $module = $unit->module;
-        foreach ($quizzes as $quiz) {
-            $quiz->setAttribute('question_text_html', $this->questionHtmlSanitizer->sanitize($quiz->question_text, $module));
-            $quiz->setAttribute('explanation_html', $this->questionHtmlSanitizer->sanitize($quiz->explanation, $module));
-        }
-
         return view('admin.quizzes.index', [
             'unit' => $unit,
             'module' => $module,
@@ -72,7 +64,6 @@ class UnitQuizController extends Controller
     public function store(StoreUnitQuizRequest $request, Unit $unit): RedirectResponse
     {
         $data = $request->validated();
-        $data = $this->sanitizeQuestionText($data, $unit->module);
         $data['correct_key'] = $data['correct_keys'][0];
         $blocked = DB::transaction(function () use ($unit, $data): bool {
             $lockedUnit = Unit::query()->lockForUpdate()->findOrFail($unit->id);
@@ -106,10 +97,7 @@ class UnitQuizController extends Controller
                 'import_mode' => 'Mode Ganti semua hanya tersedia untuk impor CSV.',
             ]);
         }
-        $questions = array_map(
-            fn (array $question): array => $this->sanitizeQuestionText($question, $unit->module),
-            $validated['questions'],
-        );
+        $questions = $validated['questions'];
 
         DB::transaction(function () use ($unit, $questions, $validated, $importMode): void {
             $lockedUnit = Unit::query()->lockForUpdate()->findOrFail($unit->id);
@@ -157,7 +145,6 @@ class UnitQuizController extends Controller
     public function update(UpdateUnitQuizRequest $request, Unit $unit, UnitQuiz $quiz): RedirectResponse
     {
         $data = $request->validated();
-        $data = $this->sanitizeQuestionText($data, $unit->module);
         $data['correct_key'] = $data['correct_keys'][0];
         $quiz->update($data);
 
@@ -211,12 +198,4 @@ class UnitQuizController extends Controller
             ->with('status', count($ids).' soal berhasil dihapus.');
     }
 
-    private function sanitizeQuestionText(array $data, Module $module): array
-    {
-        foreach (['question_text', 'explanation'] as $field) {
-            $data[$field] = $this->questionHtmlSanitizer->sanitize($data[$field], $module);
-        }
-
-        return $data;
-    }
 }

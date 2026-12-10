@@ -2,7 +2,7 @@
 
 namespace App\Http\Requests\Admin;
 
-use App\Rules\MaxQuestionImages;
+use App\Services\QuestionTextSanitizer;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -14,8 +14,10 @@ class BulkStoreTestQuestionsRequest extends FormRequest
         return true;
     }
 
+    // FR-A05, FR-A11: sanitize every manual or CSV row before validation and storage.
     protected function prepareForValidation(): void
     {
+        $sanitizer = app(QuestionTextSanitizer::class);
         $this->merge(['import_mode' => $this->input('import_mode', 'append')]);
         $questions = $this->input('questions');
 
@@ -43,6 +45,19 @@ class BulkStoreTestQuestionsRequest extends FormRequest
             if (! is_array($question['correct_keys'] ?? null) && isset($question['correct_key'])) {
                 $question['correct_keys'] = [$question['correct_key']];
             }
+
+            foreach (['question_text', 'explanation'] as $field) {
+                $value = $question[$field] ?? null;
+                if (is_string($value) || $value === null) {
+                    $question[$field] = $sanitizer->sanitize($value);
+                }
+            }
+            if (is_array($question['options'] ?? null)) {
+                $question['options'] = array_map(
+                    fn (mixed $option): mixed => is_string($option) ? $sanitizer->sanitize($option) : $option,
+                    $question['options'],
+                );
+            }
         }
 
         $this->merge(['questions' => $questions]);
@@ -65,7 +80,6 @@ class BulkStoreTestQuestionsRequest extends FormRequest
                         $fail('Teks soal wajib diisi.');
                     }
                 },
-                new MaxQuestionImages,
             ],
             'questions.*.question_format' => ['required', 'string', Rule::in(['multiple_choice', 'checkbox', 'true_false'])],
             'questions.*.options' => [
@@ -141,7 +155,6 @@ class BulkStoreTestQuestionsRequest extends FormRequest
                         $fail('Pembahasan wajib diisi.');
                     }
                 },
-                new MaxQuestionImages,
             ],
         ];
 

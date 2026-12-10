@@ -17,6 +17,7 @@ class TestAttempt extends Model
         'type',
         'score',
         'completed_at',
+        'last_activity_at',
     ];
 
     protected function casts(): array
@@ -24,7 +25,16 @@ class TestAttempt extends Model
         return [
             'score' => 'decimal:2',
             'completed_at' => 'datetime',
+            'last_activity_at' => 'datetime',
         ];
+    }
+
+    // FR-L08, FR-L26: retain activity time for progress ordering, including seeded and direct attempts.
+    protected static function booted(): void
+    {
+        static::creating(function (self $attempt): void {
+            $attempt->last_activity_at ??= $attempt->completed_at ?? now();
+        });
     }
 
     // FR-A08, FR-A10

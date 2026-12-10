@@ -154,6 +154,7 @@ erDiagram
         ENUM type "pre, post"
         DECIMAL_5_2 score
         TIMESTAMP completed_at "NULL while unfinished"
+        TIMESTAMP last_activity_at "nullable; latest attempt activity"
     }
     test_attempt_answers {
         BIGINT id PK
@@ -236,9 +237,9 @@ Keterangan: PK = Primary Key; FK = Foreign Key; UK = Unique Key. Satu baris `use
 | `module_reminders` | Mencegah pengiriman berulang pengingat masa aktif H-14/H-3 dalam periode yang sama. |
 | `notifications` | Menyimpan notifikasi in-panel per penerima, termasuk status baca; endpoint hanya mengizinkan penerima melihat atau menandainya terbaca. |
 | `units` | Menyimpan unit per modul beserta urutan unik per modul, video, tujuan, materi, durasi, dan `is_active` (default true). `duration` nullable dan disimpan dalam detik; form Admin menerima menit. `reading_content` berisi HTML terbatas yang disanitasi server. `reading_content_updated_at` nullable diperbarui saat konten bacaan berubah; data lama tidak diberi timestamp rekaan dan tetap `NULL` sampai bacaan diubah. Gambar materi disimpan sebagai file privat dan dokumen impor diproses sementara. Kolom `is_active` tersedia, tetapi belum ada UI/route Admin untuk mengubahnya. |
-| `unit_quizzes` | Bank soal kuis atau studi kasus khusus tiap unit. Terikat pada `unit_id`. Setiap unit wajib memiliki 3 sampai 5 soal berformat pilihan ganda, checkbox, atau benar/salah beserta kunci dan pembahasan. |
-| `test_questions` | Bank soal Pre/Post per modul. Kolom `type` wajib bernilai `pre` atau `post`; `question_format` membedakan pilihan ganda, checkbox, atau benar/salah. `correct_keys` menyimpan semua kunci benar; `correct_key` dipertahankan sebagai kunci pertama untuk kompatibilitas data lama. |
-| `test_attempts` | Menyimpan skor dan status pengerjaan Pre/Post. `completed_at` nullable menandakan attempt belum selesai. Jawaban per soal disimpan terpisah. Akses forum Learner mensyaratkan pre-test selesai. |
+| `unit_quizzes` | Bank soal kuis atau studi kasus khusus tiap unit. Terikat pada `unit_id`. Setiap unit wajib memiliki 3 sampai 5 soal berformat pilihan ganda, checkbox, atau benar/salah beserta kunci dan pembahasan. Teks soal, pilihan, dan pembahasan disimpan sebagai teks polos. |
+| `test_questions` | Bank soal Pre/Post per modul. Kolom `type` wajib bernilai `pre` atau `post`; `question_format` membedakan pilihan ganda, checkbox, atau benar/salah. `correct_keys` menyimpan semua kunci benar; `correct_key` dipertahankan sebagai kunci pertama untuk kompatibilitas data lama. Teks soal, pilihan, dan pembahasan disimpan sebagai teks polos. |
+| `test_attempts` | Menyimpan skor dan status pengerjaan Pre/Post. `completed_at` nullable menandakan attempt belum selesai. `last_activity_at` melacak aktivitas attempt untuk pengurutan progres Learner. Jawaban per soal disimpan terpisah. Akses forum Learner mensyaratkan pre-test selesai. |
 | `test_attempt_answers` | Menyimpan pilihan dan benar/salah tiap soal untuk satu attempt. `selected_keys` menyimpan satu atau beberapa pilihan Learner; `selected_key` dipertahankan sebagai pilihan pertama untuk kompatibilitas. Kombinasi `attempt_id` dan `question_id` unik; relasi ke attempt dan pertanyaan dihapus berantai. |
 | `learner_unit_progress` | Mencatat posisi video dan status selesai per Learner/unit. Kombinasi `user_id` dan `unit_id` unik. |
 | `unit_quiz_attempts` | Menyimpan skor dan waktu penyelesaian kuis unit. Penghapusan user atau unit dibatasi oleh FK (`RESTRICT`) agar riwayat tidak terhapus. Tabel tersedia, tetapi pengerjaan kuis Learner belum ada. |
