@@ -20,16 +20,16 @@
                     <input type="hidden" name="active_period" value="{{ $filters['active_period'] }}">
                     <label for="module_search" class="sr-only">Cari nama modul</label>
                     <input id="module_search" name="search" type="search" value="{{ $filters['search'] }}" maxlength="150" class="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-sm focus:border-maroon-600 focus:outline-none focus:ring-2 focus:ring-maroon-100" placeholder="Cari nama modul">
-                    <button type="submit" class="relative inline-flex h-11 w-full shrink-0 items-center justify-center rounded-xl bg-maroon-800 px-4 text-sm font-semibold text-white hover:bg-maroon-900 sm:w-auto sm:min-w-[98px]">
-                        <i data-lucide="search" class="absolute left-4 h-4 w-4"></i>
-                        Cari
+                    <button type="submit" class="inline-flex h-11 w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-maroon-800 px-4 text-sm font-semibold text-white transition hover:bg-maroon-900 sm:w-auto sm:min-w-[98px]">
+                        <i data-lucide="search" class="h-4 w-4"></i>
+                        <span>Cari</span>
                     </button>
                 </form>
 
                 <details class="relative shrink-0 self-start sm:self-auto" @if ($errors->any()) open @endif>
-                    <summary class="relative flex h-11 cursor-pointer list-none items-center justify-center rounded-xl bg-maroon-800 px-4 text-sm font-semibold text-white hover:bg-maroon-900">
-                        <i data-lucide="sliders-horizontal" class="absolute left-4 h-4 w-4"></i>
-                        Filter
+                    <summary class="inline-flex h-11 cursor-pointer list-none items-center justify-center gap-2 rounded-xl bg-maroon-800 px-4 text-sm font-semibold text-white transition hover:bg-maroon-900">
+                        <i data-lucide="sliders-horizontal" class="h-4 w-4"></i>
+                        <span>Filter</span>
                     </summary>
                     <div class="absolute right-0 z-40 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-slate-200 bg-white p-5 shadow-xl">
                         <form method="GET" action="{{ route('admin.modules.index') }}" class="space-y-4">
