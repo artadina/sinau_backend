@@ -206,8 +206,10 @@ Prioritas: **Must** = wajib, **Should** = penting, **Could** = opsional bila kap
 | FR-L09 | Pengguna dapat melihat detail modul: tujuan belajar, daftar unit berurutan dengan status (belum, sedang, selesai), serta status pre-test dan post-test | Must | AB-03; BR-L06 |
 | FR-L10 | Pengguna dapat memutar video unit, menjeda, menggeser durasi, dan melanjutkan dari posisi terakhir; judul dan durasi unit tampil sebelum menonton | Must | BR-L07 |
 | FR-L11 | Pengguna dapat membaca materi singkat per unit, di bawah video atau pada tab terpisah; format teks dasar dan gambar yang diizinkan ditampilkan dengan aman | Must | BR-L08 |
+| FR-L39 | Learner yang telah menyelesaikan pre-test dapat mengunduh PDF bacaan satu unit atau satu PDF gabungan bacaan seluruh unit aktif secara berurutan; video tidak disertakan. Server menyanitasi konten dan tidak memuat sumber eksternal saat merender. Detail modul mengirim `can_download`, `can_download_all`, dan `content_updated_at` (nullable untuk data lama). | Must | BR-L17; AC-68–AC-70 |
 | FR-L12 | Pengguna dapat membuka ulang unit materi kapan saja tanpa batas | Must | BR-L08 |
 | FR-L13 | Sistem menandai unit selesai (otomatis saat video tuntas atau lewat tombol Tandai selesai), memperbarui persentase progres modul, dan menyediakan tombol Unit berikutnya | Must | BR-L09 |
+| FR-L37 | Sistem menghitung progres modul dari pre-test, seluruh unit aktif, dan post-test; menampilkan persentase serta posisi langkah, dan menghitung ulang saat jumlah unit berubah | Must | BR-L06, BR-L09; AC-65 |
 | FR-L14 | Pengguna dapat langsung melanjutkan unit terakhir dari beranda lewat kartu Lanjutkan belajar (unit terakhir, judul, sisa durasi) | Must | BR-L09 |
 | FR-L15 | Pengguna dapat memilih kualitas video untuk menghemat kuota, termasuk kualitas default di profil; ketersediaan pilihan bergantung pada sumber tautan video | Could | BR-L10 |
 | FR-L16 | ~~(glosarium istilah)~~ dihapus dari lingkup | — | — |
@@ -235,6 +237,7 @@ Prioritas: **Must** = wajib, **Should** = penting, **Could** = opsional bila kap
 | FR-L25 | Sistem menampilkan perbandingan skor pre vs post dalam grafik batang sederhana | Must | BR-L15 |
 | FR-L26 | Pengguna dapat melihat ringkasan progres semua modul | Must | BR-L06, L15 |
 | FR-L27 | Pengguna mendapat lencana personal saat menyelesaikan modul (semua unit dan post-test), tanpa peringkat antar pengguna | Must | AB-10; BR-L16 |
+| FR-L36 | Sistem menerbitkan sertifikat modul saat semua unit aktif dan post-test selesai, serta satu sertifikat milestone pada ambang jumlah modul berbeda yang dapat dikonfigurasi; PDF hanya memuat snapshot nama, judul/ambang, tanggal, nomor, dan kode verifikasi tanpa skor | Must | AB-10; AC-63, AC-64 |
 
 ### 5.5 Forum Diskusi dan Moderasi
 
@@ -245,6 +248,7 @@ Prioritas: **Must** = wajib, **Should** = penting, **Could** = opsional bila kap
 | FR-L33 | Learner dapat membalas topik atau pertanyaan Learner lain | Must | BR-L14 |
 | FR-L34 | Forum menampilkan nama pengguna pada topik dan balasan serta penanda yang membedakan balasan Pengajar | Must | BR-L14 |
 | FR-L35 | Learner dapat melaporkan topik atau balasan yang tidak pantas lewat tombol "Laporkan Konten" (dengan alasan); laporan diteruskan ke Admin dan konten tetap tampil sampai Admin bertindak; Learner tidak dapat menghapus konten, termasuk miliknya sendiri | Must | AB-07; BR-L14 |
+| FR-L38 | Akses forum Learner memerlukan pre-test selesai. Forum modul published aktif dapat dibaca dan ditulis; forum modul archived tetap dapat dibaca tetapi topik, balasan, dan laporan ditolak. Modul draft, submitted, revision_required, approved, atau di luar periode aktif tidak tersedia. | Must | BR-L14; AC-66, AC-67 |
 | FR-A13 | Admin dapat melihat topik forum dan membalasnya | Must | AB-07; BR-A09 |
 | FR-A14 | Admin dapat menghapus topik atau balasan di forum; hanya Admin yang memiliki kemampuan ini | Must | AB-07; BR-A10 |
 | FR-A15 | Sistem menampilkan notifikasi laporan konten di panel web Admin beserta rincian posting dan alasan, sehingga Admin dapat menghapus konten yang melanggar atau menandai laporan Resolved bila wajar | Must | AB-07; BR-A10 |
@@ -372,6 +376,7 @@ Pengelolaan soal pada status draft dan perlu revisi mendukung hapus massal. Impo
 | US-19 | Superadmin | menambah dan mengelola akun Admin dengan password sementara | hanya Pengajar sah yang memiliki akses |
 | US-20 | Superadmin | mengelola akun Learner | data akun tetap tertib |
 | US-21 | Pemilik produk | wewenang Admin dan Superadmin dipisahkan di backend | tidak ada yang mengakses fungsi di luar perannya |
+| US-22 | Learner | mengunduh PDF bacaan satu unit atau seluruh unit aktif | materi bacaan dapat disimpan untuk dibaca kembali |
 
 ## 7. Kebutuhan Data dan Validasi
 
@@ -381,7 +386,7 @@ Pengelolaan soal pada status draft dan perlu revisi mendukung hapus massal. Impo
 |---|---|---|
 | `users` | id, name, email (unique), password, role, is_temp_password, consent_given, created_at, deleted_at | Seluruh akun: Learner, Admin, Superadmin |
 | `modules` | id, title, description, status (draft, published), created_by (FK), created_at | Modul pembelajaran |
-| `units` | id, module_id (FK), title, video_url, reading_content, sequence_order, duration | `reading_content` menyimpan materi singkat sebagai HTML terbatas dan tersanitasi; unit berurutan per modul |
+| `units` | id, module_id (FK), title, video_url, reading_content, reading_content_updated_at (nullable), sequence_order, duration | `reading_content` menyimpan materi singkat sebagai HTML terbatas dan tersanitasi; unit berurutan per modul. Timestamp pembaruan konten lama tetap `NULL` sampai bacaan diubah. |
 | `unit_quizzes` | id, unit_id (FK), question_text, options (JSON), correct_key, explanation | 3–5 soal per unit |
 | `test_questions` | id, module_id (FK), question_text, options (JSON), correct_key, explanation | Bank soal pre dan post |
 | `test_attempts` | id, user_id (FK), module_id (FK), type (pre, post), score, completed_at | Riwayat dan skor tes |
@@ -684,11 +689,20 @@ Kasus berikut harus ditangani sistem dan diuji saat uji pengguna. Kasus bertanda
 | AC-56 | Pengajuan review melewati hari kerja | Penanda SLA muncul mulai 2 hari kerja dan SLA terlewati setelah 3 hari kerja; Sabtu/Minggu dan kalender hari libur tidak mengubah hitungan | FR-SA08, PS-27 |
 | AC-57 | Admin mengubah modul published | Hanya judul, deskripsi, dan sampul dapat diubah langsung; perubahan signifikan membuat salinan terpisah, dan persetujuan versi baru mengarsipkan versi published sebelumnya | FR-A02, PS-30 |
 | AC-58 | Status/keputusan workflow berubah atau notifikasi dibaca | Riwayat mencatat aksi, aktor, waktu, status/metadata terkait; notifikasi hanya dapat dibaca/ditandai oleh penerimanya | FR-A17, FR-SA08, PS-29 |
+| AC-63 | Learner menyelesaikan modul; lalu modul diarsipkan atau judulnya berubah | Sertifikat modul terbit satu kali, tetap dapat diunduh dari snapshot, tidak memuat skor, dan verifikasi publik hanya menampilkan nama, judul, serta tanggal terbit | FR-L36 |
+| AC-64 | Jumlah modul tuntas mencapai ambang konfigurasi; backfill dijalankan berulang | Satu sertifikat milestone dengan judul mengikuti ambang terbit tepat sekali; backfill juga idempotent untuk penyelesaian yang sudah ada | FR-L36 |
+| AC-65 | Progres langkah dilihat sebelum/sesudah tes, unit selesai, rollback kuis, dan perubahan jumlah unit aktif | Persentase memakai pre-test + unit aktif + post-test; rollback tidak mengurangi progres, posisi/status langkah benar, dan perubahan jumlah unit langsung menghitung ulang tanpa melebihi 100% | FR-L37 |
 =======
 | AC-48 | Admin menambah beberapa soal pada satu form atau mengimpor CSV ke bank Pre/Post | Soal CSV tampil sebagai pratinjau yang dapat diedit; `question_format` menerima Pilihan ganda, Checkbox, atau Benar/Salah; kunci checkbox dipisahkan dengan `|`; jenis tes mengikuti tab aktif; seluruh batch divalidasi dan disimpan bersama atau tidak ada yang disimpan bila ada kesalahan | FR-A05, AB-12, AC-42 |
 | AC-49 | Admin menambah atau mengubah soal Pre/Post dan kuis unit dengan format pilihan ganda, checkbox, dan benar/salah | Pilihan ganda menyimpan satu kunci; checkbox menyimpan satu atau lebih kunci; benar/salah hanya menyediakan pilihan Benar dan Salah; input tidak valid ditolak server dengan pesan Indonesia | FR-A05, FR-A11, AB-17 |
 | AC-50 | Learner menjawab sebagian kunci benar pada soal checkbox | Kredit soal sama dengan jumlah kunci benar yang dipilih dibagi jumlah seluruh kunci benar; pilihan salah tidak menambah nilai | FR-L20, FR-L29, AB-17 |
 >>>>>>> Stashed changes
+
+| AC-66 | Learner yang sudah menyelesaikan pre-test membaca forum modul archived dan mencoba membuat topik, membalas, atau melapor; Learner lain belum mengerjakan pre-test | GET diizinkan hanya untuk Learner yang lulus pre-test; semua write ditolak `403` read-only; akses sebelum pre-test ditolak `403`; modul lain yang tidak tersedia ditolak | FR-L38 |
+| AC-67 | Learner membuat topik, balasan, dan laporan; lalu mencoba melaporkan posting yang sama dua kali | Respons memuat nama penulis dan `is_instructor`, konten aman sebagai teks, dan jumlah balasan; laporan pertama `pending` memunculkan notifikasi Admin, laporan kedua ditolak; Learner tidak dapat mengubah atau menghapus posting | FR-L32–FR-L35, FR-L38 |
+| AC-68 | Learner meminta PDF unit/gabungan sebelum pre-test selesai, pada modul bukan published/di luar periode aktif, atau pada unit nonaktif | Akses ditolak `403`; unduhan hanya tersedia setelah pre-test selesai, pada modul published dalam periode aktif, dan untuk unit aktif | FR-L39 |
+| AC-69 | Learner mengunduh PDF unit dan gabungan yang memiliki lebih dari satu unit aktif serta unit nonaktif | PDF unit/gabungan hanya memuat bacaan tersanitasi, tidak memuat video/sumber eksternal, gabungan memiliki sampul/daftar isi/halaman baru per unit aktif berurutan; throttle dan batas waktu menghasilkan error yang jelas | FR-L39 |
+| AC-70 | Learner membuka detail modul sebelum dan sesudah bacaan diperbarui, termasuk data lama tanpa timestamp | `can_download` per unit, `can_download_all`, dan `content_updated_at` sesuai otorisasi; timestamp lama `null` sampai konten berubah | FR-L39 |
 
 ## 13. Asumsi dan Ketergantungan
 
@@ -787,6 +801,7 @@ Kebutuhan bisnis pada BRD ditelusuri ke kebutuhan fungsional, user story, dan kr
 | BR-L14 | FR-L31 – L35 | US-12, US-13 | AC-32, AC-33, AC-34, AC-35 |
 | BR-L15 | FR-L24 – L26 | US-10 | AC-30, AC-29 |
 | BR-L16 | FR-L27 | US-11 | AC-28 |
+| BR-L17 | FR-L39 | US-22 | AC-68–AC-70 |
 | BR-A01 | FR-A01, A12 | US-19 | AC-08 |
 | BR-A02 | FR-A02, A04 | US-15, US-16 | AC-41, AC-49, AC-57 |
 | BR-A03 | FR-A03, A04, A16 | US-15 | AC-42, AC-45, AC-46, AC-47 |

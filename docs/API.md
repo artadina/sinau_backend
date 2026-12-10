@@ -530,18 +530,20 @@ Modul tersedia hanya bila statusnya `published` dan tanggal hari ini berada di a
 
 | Method | URL | Tujuan | FR/AC |
 |---|---|---|---|
-| `GET` | `/api/modules` | Daftar modul aktif-terbit, jumlah unit aktif, estimasi durasi, dan progres pemilik token | FR-L08; AB-08; AC-14 |
-| `GET` | `/api/modules/{module}` | Detail tujuan, unit aktif berurutan, status pre-test/post-test, dan progres | FR-L09; AB-03; AC-14 |
+| `GET` | `/api/modules` | Daftar modul aktif-terbit, jumlah unit aktif, estimasi durasi, dan progres langkah pemilik token | FR-L08, FR-L37; AB-08; AC-14, AC-65 |
+| `GET` | `/api/modules/{module}` | Detail tujuan, unit aktif berurutan, status tes, progres, dan metadata izin/kesegaran unduhan | FR-L09, FR-L37, FR-L39; AB-03; AC-14, AC-65, AC-70 |
 | `GET` | `/api/units/{unit}` | Materi unit aktif, data video aman, posisi terakhir, dan status selesai | FR-L10, FR-L11, FR-L12, FR-S07; AC-15, AC-16, AC-18, AC-19; EC-03 |
+| `GET` | `/api/units/{unit}/reading.pdf` | Unduh PDF bacaan satu unit aktif sebagai attachment | FR-L39; AC-68, AC-69 |
+| `GET` | `/api/modules/{module}/reading.pdf` | Unduh satu PDF gabungan bacaan seluruh unit aktif | FR-L39; AC-68, AC-69 |
 | `PUT` | `/api/units/{unit}/progress` | Simpan posisi video terakhir untuk pemilik token | FR-S03, FR-L10; AC-15 |
-| `POST` | `/api/units/{unit}/complete` | Tandai unit selesai, hitung ulang progres modul, dan berikan unit aktif berikutnya | FR-L13; AC-17 |
+| `POST` | `/api/units/{unit}/complete` | Tandai unit selesai, hitung ulang progres langkah modul, dan berikan unit aktif berikutnya | FR-L13, FR-L37; AC-17, AC-65 |
 | `GET` | `/api/home` | Ambil unit terakhir dipelajari untuk kartu “Lanjutkan belajar” | FR-L14; AC-17 |
 | `GET` | `/api/units/{unit}/material/images/{image}` | Ambil gambar privat yang dirujuk materi unit dari modul aktif-terbit | FR-L11; AB-08; AC-14, AC-45 |
 
 ### GET /api/modules
 
 **Auth:** Bearer token Learner + consent.
-**FR/AC:** FR-L08, AB-08, AC-14.
+**FR/AC:** FR-L08, FR-L37, AB-08, AC-14, AC-65.
 
 **Respons sukses `200 OK`** — hanya modul published dalam periode aktif:
 
@@ -555,20 +557,25 @@ Modul tersedia hanya bila statusnya `published` dan tanggal hari ini berada di a
       "cover": "/storage/module-covers/supply-chain.jpg",
       "active_unit_count": 3,
       "estimated_duration": 900,
-      "progress_percentage": 33
+      "progress_percentage": 40,
+      "progress": {
+        "completed_steps": 2,
+        "total_steps": 5,
+        "position_label": "Unit 2 dari 3"
+      }
     }
   ]
 }
 ```
 
-`cover` adalah URL/path gambar sampul atau `null`. `active_unit_count` menghitung unit aktif saja. `estimated_duration` adalah jumlah durasi unit aktif yang memiliki durasi, dalam detik. `progress_percentage` adalah jumlah unit aktif selesai dibagi jumlah unit aktif, dibulatkan ke bilangan bulat; modul tanpa unit aktif bernilai `0`.
+`cover` adalah URL/path gambar sampul atau `null`. `active_unit_count` menghitung unit aktif saja. `estimated_duration` adalah jumlah durasi unit aktif yang memiliki durasi, dalam detik. `progress_percentage` menghitung langkah selesai dibagi jumlah langkah (pre-test + unit aktif + post-test), dibulatkan ke bilangan bulat. Langkah tes dihitung selesai bila ada attempt tes selesai. `progress` berisi jumlah langkah selesai/total dan label posisi; label dapat berupa `Menunggu pre-test`, `Unit 2 dari 3`, `Menunggu post-test`, atau `Selesai`. Progres dihitung dari keadaan terkini dan tidak disimpan; perubahan jumlah unit langsung mengubah denominator.
 
 **Error:** `401` sesi tidak valid; `403` role bukan Learner atau consent belum diberikan (`consent_required`); `429` terlalu banyak permintaan.
 
 ### GET /api/modules/{module}
 
 **Auth:** Bearer token Learner + consent.
-**FR/AC:** FR-L09, AB-03, AB-08, AC-14.
+**FR/AC:** FR-L09, FR-L37, FR-L39, AB-03, AB-08, AC-14, AC-65, AC-68, AC-70.
 
 **Respons sukses `200 OK`**
 
@@ -579,19 +586,33 @@ Modul tersedia hanya bila statusnya `published` dan tanggal hari ini berada di a
     "title": "Manajemen Rantai Pasok",
     "description": "Pelajari pengelolaan bahan baku dan persediaan.",
     "learning_objectives": "Mampu mengelola bahan baku dan persediaan.",
-    "progress_percentage": 33,
-    "pre_test": { "status": "completed" },
-    "post_test": { "status": "locked" },
+    "progress_percentage": 40,
+    "can_download_all": true,
+    "content_updated_at": "2026-12-09T10:00:00+00:00",
+    "progress": {
+      "completed_steps": 2,
+      "total_steps": 5,
+      "position_label": "Unit 2 dari 3",
+      "steps": [
+        { "type": "pre_test", "label": "Pre-test", "status": "selesai", "locked": false },
+        { "type": "unit", "unit_id": 21, "label": "Pemetaan pemasok", "status": "selesai", "locked": false },
+        { "type": "unit", "unit_id": 22, "label": "Pengendalian stok", "status": "sedang", "locked": false },
+        { "type": "unit", "unit_id": 23, "label": "Pencegahan waste", "status": "belum", "locked": false },
+        { "type": "post_test", "label": "Post-test", "status": "belum", "locked": true }
+      ]
+    },
+    "pre_test": { "status": "selesai" },
+    "post_test": { "status": "terkunci" },
     "units": [
-      { "id": 21, "title": "Pemetaan pemasok", "sequence_order": 1, "status": "selesai" },
-      { "id": 22, "title": "Pengendalian stok", "sequence_order": 2, "status": "sedang" },
-      { "id": 23, "title": "Pencegahan waste", "sequence_order": 3, "status": "belum" }
+      { "id": 21, "title": "Pemetaan pemasok", "sequence_order": 1, "status": "selesai", "can_download": true },
+      { "id": 22, "title": "Pengendalian stok", "sequence_order": 2, "status": "sedang", "can_download": true },
+      { "id": 23, "title": "Pencegahan waste", "sequence_order": 3, "status": "belum", "can_download": true }
     ]
   }
 }
 ```
 
-`pre_test.status` bernilai `belum`, `sedang`, atau `selesai` berdasarkan attempt pre-test milik Learner. `post_test.status` bernilai `terkunci` sampai seluruh unit aktif selesai; setelah itu `belum`, `sedang`, atau `selesai`. Endpoint ini hanya mencantumkan unit aktif. Modul tidak ditemukan atau tidak tersedia (termasuk draft, belum aktif, dan kedaluwarsa) menghasilkan `404`.
+`progress.steps` selalu berurutan pre-test, seluruh unit aktif, lalu post-test. Tiap langkah mempunyai `status` (`belum`, `sedang`, `selesai`) dan `locked`; status unit yang juga ada di `units` tetap menggunakan kontrak lama. `pre_test.status` dan `post_test.status` memakai nilai Indonesia (`belum`, `sedang`, `selesai`, atau `terkunci` untuk post-test). `can_download` bernilai `true` per unit aktif dan `can_download_all` bernilai `true` bila Learner sudah menyelesaikan pre-test. `content_updated_at` adalah timestamp perubahan bacaan terbaru dalam modul sebagai ISO 8601, atau `null` bila tidak ada timestamp (termasuk data lama sebelum migration). Endpoint ini hanya mencantumkan unit aktif. Modul tidak ditemukan atau tidak tersedia (termasuk draft, belum aktif, dan kedaluwarsa) menghasilkan `404`.
 
 **Error:** `401`; `403` role/consent; `404` modul tidak ditemukan atau tidak tersedia; `429`.
 
@@ -670,13 +691,13 @@ Unit yang tidak ditemukan menghasilkan `404`. Error `422` dengan `code: "video_u
   "data": {
     "unit_id": 22,
     "is_completed": true,
-    "module_progress_percentage": 67,
+    "module_progress_percentage": 60,
     "next_unit": { "id": 23, "title": "Pencegahan waste" }
   }
 }
 ```
 
-`next_unit` adalah unit aktif berikutnya menurut `sequence_order`, atau `null` bila tidak ada. Persentase dihitung dari unit aktif saja. Error: `401`; `403` untuk role, consent, modul/unit tidak tersedia, atau `pretest_required`; `404` unit tidak ditemukan; `429`.
+`next_unit` adalah unit aktif berikutnya menurut `sequence_order`, atau `null` bila tidak ada. Persentase memakai urutan langkah pre-test + unit aktif + post-test seperti `GET /api/modules`; kuis unit/rollback tidak mengurangi atau menambah langkah selesai. Error: `401`; `403` untuk role, consent, modul/unit tidak tersedia, atau `pretest_required`; `404` unit tidak ditemukan; `429`.
 
 ### GET /api/home
 
@@ -875,7 +896,7 @@ Jawaban kosong boleh disimpan sebagai array kosong. `question_id` harus termasuk
 ### POST /api/test-attempts/{attempt}/finish
 
 **Auth:** Bearer token Learner + consent.
-**FR/AC:** FR-L20, FR-L21, NFR-09, AB-05; AC-22, AC-28.
+**FR/AC:** FR-L20, FR-L21, FR-L36, NFR-09, AB-05; AC-22, AC-28, AC-63, AC-64.
 
 **Body request:** tidak ada. Klien harus mengonfirmasi soal kosong sebelum memanggil endpoint.
 
@@ -903,12 +924,13 @@ Jawaban kosong boleh disimpan sebagai array kosong. `question_id` harus termasuk
         "explanation": "Memeriksa kebutuhan adalah langkah awal."
       }
     ],
-    "badge": null
+    "badge": null,
+    "certificates": null
   }
 }
 ```
 
-Untuk penyelesaian pertama post-test yang memenuhi semua unit aktif dan post-test, respons memuat lencana baru:
+Untuk penyelesaian pertama post-test yang memenuhi semua unit aktif dan post-test, respons memuat lencana dan sertifikat modul baru:
 
 ```json
 {
@@ -958,12 +980,24 @@ Untuk penyelesaian pertama post-test yang memenuhi semua unit aktif dan post-tes
         "title": "Modul 6b116df535f08"
       },
       "earned_at": "2026-12-03T13:26:13+00:00"
+    },
+    "certificates": {
+      "module": {
+        "id": 41,
+        "type": "module",
+        "certificate_number": "SIN-2026-7F3X9Q2A1B8C",
+        "learner_name": "Rani",
+        "module_title": "Modul 6b116df535f08",
+        "issued_at": "2026-12-03T13:26:13+00:00",
+        "download_url": "/api/certificates/41/pdf"
+      },
+      "milestone": null
     }
   }
 }
 ```
 
-Pada post-test yang diulang setelah lencana modul sudah ada, respons tetap memuat hasil pengerjaan tetapi `badge` bernilai `null`. Ini berarti pengerjaan baru dicatat, tetapi lencana tidak diberikan ulang:
+Pada post-test baru yang diulang setelah lencana dan sertifikat modul sudah ada, respons tetap memuat hasil pengerjaan tetapi `badge` dan `certificates` bernilai `null`. Pemanggilan ulang attempt pertama yang menerbitkan sertifikat mengembalikan snapshot sertifikat yang sama. Ini berarti pengerjaan baru dicatat tanpa menerbitkan lencana atau sertifikat ulang:
 
 ```json
 {
@@ -1006,7 +1040,8 @@ Pada post-test yang diulang setelah lencana modul sudah ada, respons tetap memua
         "explanation": "Pembahasan post 2."
       }
     ],
-    "badge": null
+    "badge": null,
+    "certificates": null
   }
 }
 ```
@@ -1105,7 +1140,7 @@ Skor kuis memakai rumus yang sama dengan tes; kuis unit tidak mengubah `test_att
 
 ---
 
-## Bagian D — Riwayat, Progres, dan Lencana
+## Bagian D — Riwayat, Progres, Lencana, dan Sertifikat
 
 Semua endpoint riwayat, progres, dan lencana memerlukan Bearer token Sanctum milik akun ber-role `learner` dan consent yang sudah disetujui. Admin/Superadmin ditolak walaupun token mereka valid. Consent yang belum disetujui menghasilkan `403` dengan `code: "consent_required"`. Semua data dibatasi pada pengguna di token; request tidak menerima ID pengguna.
 
@@ -1114,6 +1149,10 @@ Semua endpoint riwayat, progres, dan lencana memerlukan Bearer token Sanctum mil
 | `GET` | `/api/progress` | Daftar progres, skor, dan lencana per modul terbit | FR-L26, FR-L27; AC-17, AC-30 |
 | `GET` | `/api/history/modules/{module}` | Riwayat selesai per modul, nilai perbandingan grafik, dan status unit | FR-L24, FR-L25; AC-28, AC-29, AC-30 |
 | `GET` | `/api/badges` | Daftar lencana milik pengguna terautentikasi | FR-L27; AB-10; AC-28, AC-30 |
+| `GET` | `/api/certificates` | Daftar sertifikat milik pengguna terautentikasi | FR-L36; AC-63, AC-64 |
+| `GET` | `/api/certificates/{certificate}` | Detail sertifikat milik pengguna terautentikasi | FR-L36; AC-63 |
+| `GET` | `/api/certificates/{certificate}/pdf` | Unduh PDF sertifikat dari snapshot penerbitan | FR-L36; AC-63 |
+| `POST` | `/api/certificates/verify` | Verifikasi publik memakai nomor dan kode rahasia | FR-L36; AC-63 |
 
 ### GET /api/progress
 
@@ -1124,7 +1163,8 @@ Mengembalikan semua modul `published` dalam periode aktif, masing-masing satu ka
 | Field | Tipe | Keterangan |
 |---|---|---|
 | `module` | object | `{id: integer, title: string}` |
-| `progress_percent` | integer | Persentase unit aktif selesai, dibulatkan ke bilangan bulat; `0` bila tidak ada unit aktif |
+| `progress_percent` | integer | Persentase langkah pre-test + unit aktif + post-test selesai dibagi total langkah, dibulatkan |
+| `progress` | object | `completed_steps`, `total_steps`, `position_label`, dan `steps` berisi status langkah |
 | `units_completed` | integer | Jumlah unit aktif yang selesai |
 | `units_total` | integer | Jumlah seluruh unit aktif |
 | `pre_test.status` | string | `not_started`, `in_progress`, atau `completed` |
@@ -1150,7 +1190,18 @@ Contoh respons dari test fitur:
         "id": 1,
         "title": "Modul Riwayat 6b116df826454"
       },
-      "progress_percent": 50,
+      "progress_percent": 75,
+      "progress": {
+        "completed_steps": 3,
+        "total_steps": 4,
+        "position_label": "Unit 2 dari 2",
+        "steps": [
+          { "type": "pre_test", "label": "Pre-test", "status": "selesai", "locked": false },
+          { "type": "unit", "unit_id": 1, "label": "Unit 1", "status": "selesai", "locked": false },
+          { "type": "unit", "unit_id": 2, "label": "Unit 2", "status": "belum", "locked": false },
+          { "type": "post_test", "label": "Post-test", "status": "selesai", "locked": true }
+        ]
+      },
       "units_completed": 1,
       "units_total": 2,
       "pre_test": {
@@ -1291,6 +1342,68 @@ Contoh respons dari test fitur:
 }
 ```
 
+### GET /api/certificates
+
+**Auth:** Bearer token Learner + consent. Hanya sertifikat milik pemegang token yang dikembalikan. Data tidak memuat skor atau kode verifikasi.
+
+**Respons sukses `200 OK`**
+
+```json
+{
+  "data": [
+    {
+      "id": 41,
+      "type": "module",
+      "certificate_number": "SIN-2026-7F3X9Q2A1B8C",
+      "learner_name": "Rani",
+      "module_title": "Manajemen Rantai Pasok",
+      "issued_at": "2026-12-09T10:00:00+00:00",
+      "download_url": "/api/certificates/41/pdf"
+    },
+    {
+      "id": 52,
+      "type": "milestone",
+      "certificate_number": "SIN-2026-8C1A2B3D4E5F",
+      "learner_name": "Rani",
+      "module_title": "Sertifikat Penyelesaian 3 Modul",
+      "issued_at": "2026-12-09T10:00:00+00:00",
+      "download_url": "/api/certificates/52/pdf"
+    }
+  ]
+}
+```
+
+`type` bernilai `module` atau `milestone`. `GET /api/certificates/{certificate}` mengembalikan satu objek dengan bentuk yang sama; ID sertifikat pengguna lain dibalas `404`. `GET /api/certificates/{certificate}/pdf` mengembalikan `application/pdf` sebagai attachment dan memakai snapshot nama/judul/tanggal, sehingga tetap berfungsi setelah modul diarsipkan atau judulnya berubah. Semua endpoint privat mensyaratkan role Learner dan consent.
+
+### POST /api/certificates/verify
+
+**Auth:** Publik. **Throttle:** 10 request per menit per IP.
+
+**Body request**
+
+```json
+{
+  "certificate_number": "SIN-2026-7F3X9Q2A1B8C",
+  "verification_code": "a1b2c3d4e5f678901234567890abcdef"
+}
+```
+
+**Respons sukses `200 OK`** — hanya nama Learner, judul/ambang, dan waktu terbit:
+
+```json
+{
+  "data": {
+    "learner_name": "Rani",
+    "module_title": "Manajemen Rantai Pasok",
+    "issued_at": "2026-12-09T10:00:00+00:00"
+  }
+}
+```
+
+Nomor atau kode yang tidak cocok menghasilkan `404` dengan pesan umum. Body tidak valid menghasilkan `422`; batas request menghasilkan `429`. Tidak ada skor, nilai tes, nomor sertifikat, atau kode verifikasi pada response publik.
+
+Sertifikat modul diterbitkan idempotent pada transaksi penyelesaian post-test saat semua unit aktif dan post-test selesai—tanpa ambang nilai. Setelah jumlah sertifikat modul berbeda mencapai `config('certificates.milestone_module_threshold')` (default `3`), milestone satu kali diterbitkan dengan judul mengikuti ambang. Backfill lama dijalankan dengan `php artisan certificates:backfill` dan aman diulang.
+
 ### Objek lencana dan aturan pemberian
 
 Objek lencana selalu berbentuk `{id, module: {id, title}, earned_at}`. Lencana diberikan satu kali per Learner per modul saat post-test modul selesai dan semua unit aktif telah selesai. Pemberian lencana dan penyelesaian attempt post-test dilakukan dalam satu transaksi. Unique `(user_id, module_id)` mencegah lencana ganda; pengulangan post-test tidak memberikan lencana lagi. Respons finish post-test di Bagian C tetap memakai nama field `badge`; objeknya mengikuti bentuk di atas, dan bernilai `null` bila tidak ada lencana baru yang diberikan pada pengerjaan tersebut.
@@ -1303,7 +1416,8 @@ Tidak ada endpoint atau field untuk peringkat, urutan peringkat, atau perbanding
 
 ### Forum Learner
 
-Endpoint forum memakai API Resource. Daftar dan balasan menggunakan pagination query `page` (default 1) dan `per_page` (default 15, maksimum 50); respons pagination memakai `data`, `links`, dan `meta`. Waktu dikirim dalam format ISO-8601.
+**Auth:** Bearer token Sanctum Learner + consent. Admin/Superadmin tidak dapat memakai endpoint Learner.
+Path parameter: `{module}` adalah ID modul, `{post}` adalah ID topik atau postingan yang dilaporkan. Daftar topik dan daftar balasan menerima query `page` (default 1) dan `per_page` (default 15, maksimum 50); respons pagination memakai `data`, `links`, dan `meta`. Waktu dikirim dalam format ISO-8601.
 
 | Method | URL | Tujuan | FR/AC |
 |---|---|---|---|
@@ -1313,19 +1427,56 @@ Endpoint forum memakai API Resource. Daftar dan balasan menggunakan pagination q
 | `POST` | `/api/forum/posts/{post}/replies` | Membalas topik (bukan balasan) | FR-L33; AC-33 |
 | `POST` | `/api/forum/posts/{post}/report` | Melaporkan topik atau balasan | FR-L35; AC-34 |
 
-Daftar topik memuat `id`, `module_id`, `author`, `content_preview` (maksimum 160 karakter), `unit` atau `null`, `reply_count`, dan `created_at`. Detail topik memuat `id`, `content`, `author`, `unit`, `created_at`, serta `replies` yang dipaginasi dan diurutkan waktu naik. Setiap posting memiliki `author.name` dan `author.is_teacher`; nilai `true` menandai Admin sebagai Pengajar. Akun yang telah dihapus ditampilkan sebagai `Pengguna dihapus` atau nama yang sudah dianonimkan, tidak pernah memakai identitas lama.
+Daftar topik memuat `id`, `module_id`, `author`, `content_preview` (maksimum 160 karakter), `unit` atau `null`, `reply_count`, dan `created_at`. Detail topik memuat `id`, `parent_id` (`null`), `content`, `author`, `unit`, `reply_count`, `created_at`, serta `replies` yang dipaginasi dan diurutkan waktu naik. Respons pembuatan balasan memuat `parent_id` berisi ID topik. Setiap response posting memuat `author.name`, `author.is_instructor`, dan alias kompatibilitas `author.is_teacher`. `is_instructor` bernilai `true` untuk penulis Admin. Response tidak menyertakan skor, email, atau data pribadi lain. Akun yang telah dihapus ditampilkan sebagai `Pengguna dihapus`, tidak pernah memakai identitas lama.
 
-Contoh bentuk item daftar:
+Contoh respons daftar (`200 OK`):
 
 ```json
 {
-  "id": 41,
-  "module_id": 7,
-  "author": {"name": "Rani", "is_teacher": false},
-  "content_preview": "Bagaimana cara mencatat pemasukan harian?",
-  "unit": {"id": 12, "title": "Catatan Usaha"},
-  "reply_count": 2,
-  "created_at": "2026-12-03T09:00:00Z"
+  "data": [
+    {
+      "id": 41,
+      "module_id": 7,
+      "author": {"name": "Rani", "is_instructor": false, "is_teacher": false},
+      "content_preview": "Bagaimana cara mencatat pemasukan harian?",
+      "unit": {"id": 12, "title": "Catatan Usaha"},
+      "reply_count": 2,
+      "created_at": "2026-12-03T09:00:00Z"
+    }
+  ],
+  "links": {"first": "...", "last": "...", "prev": null, "next": null},
+  "meta": {"current_page": 1, "from": 1, "last_page": 1, "path": "...", "per_page": 15, "to": 1, "total": 1}
+}
+```
+
+Contoh respons detail topik (`200 OK`), termasuk bentuk balasan:
+
+```json
+{
+  "data": {
+    "id": 41,
+    "parent_id": null,
+    "content": "Bagaimana cara mencatat pemasukan harian?",
+    "author": {"name": "Rani", "is_instructor": false, "is_teacher": false},
+    "unit": {"id": 12, "title": "Catatan Usaha"},
+    "reply_count": 1,
+    "created_at": "2026-12-03T09:00:00Z",
+    "replies": {
+      "data": [
+        {
+          "id": 42,
+          "parent_id": 41,
+          "content": "Catat transaksi pada hari yang sama.",
+          "author": {"name": "Admin Sinau", "is_instructor": true, "is_teacher": true},
+          "unit": null,
+          "reply_count": 0,
+          "created_at": "2026-12-03T09:05:00Z"
+        }
+      ],
+      "links": {"first": "...", "last": "...", "prev": null, "next": null},
+      "meta": {"current_page": 1, "from": 1, "last_page": 1, "path": "...", "per_page": 15, "to": 1, "total": 1}
+    }
+  }
 }
 ```
 
@@ -1334,20 +1485,93 @@ Body penulisan:
 ```json
 {"content": "Teks topik atau balasan (wajib, 1–1000 karakter)"}
 {"content": "Teks topik", "unit_id": 12}
-{"reason": "Alasan laporan (wajib, teks tidak kosong)"}
+{"reason": "Alasan laporan (wajib, teks tidak kosong, maksimal 1000 karakter)"}
 ```
 
-`content` dipangkas di awal/akhir, wajib berisi selain spasi, dibatasi 1000 karakter, dan diperlakukan sebagai teks biasa (bukan HTML). `unit_id` opsional hanya untuk topik dan harus merujuk unit di modul pada URL. Balasan selalu langsung menempel pada topik (`parent_id` topik); target balasan yang merupakan balasan lain ditolak. Penulis tidak boleh melaporkan posting miliknya sendiri. Satu Learner hanya dapat melaporkan setiap posting sekali; laporan duplikat ditolak `422` dengan pesan ramah bahwa laporan sudah tercatat.
+`content` dipangkas di awal/akhir, tag HTML dibuang, wajib berisi selain spasi, dibatasi 1000 karakter, dan diperlakukan sebagai teks biasa (bukan HTML). `unit_id` opsional hanya untuk topik dan harus merujuk unit dalam modul pada URL. Balasan selalu langsung menempel pada topik (`parent_id` topik); target balasan yang merupakan balasan lain ditolak. Penulis tidak boleh melaporkan posting miliknya sendiri. Satu Learner hanya dapat melaporkan setiap posting sekali; laporan duplikat ditolak `422` dengan pesan ramah bahwa laporan sudah tercatat.
+
+Topik dan balasan berhasil dibuat dengan `201 Created` dan resource berbentuk `{"data":{...}}`, dengan field `id`, `parent_id`, `content`, `author`, `unit`, `reply_count`, dan `created_at`. Pada topik `parent_id` bernilai `null`; pada balasan berisi ID topik. `author` hanya berisi `name`, `is_instructor`, dan alias kompatibilitas `is_teacher`.
 
 Pembuatan topik, balasan, dan laporan masing-masing dibatasi 5 permintaan per menit per pengguna. Laporan baru disimpan dengan status `pending`; laporan tidak menyembunyikan atau mengubah konten. Laporan tersedia pada daftar Forum & Laporan Admin yang sudah ada. Learner tidak memiliki endpoint untuk mengubah atau menghapus konten: tidak ada route `PUT`, `PATCH`, atau `DELETE` forum; permintaan metode tersebut ditolak `404` atau `405`.
 
 | Kondisi | HTTP | Respons penting |
 |---|---:|---|
-| Pre-test modul belum selesai | `403` | `code: "forum_locked"`, pesan `Kerjakan pre-test dulu` |
+| Pre-test modul belum selesai | `403` | `code: "forum_locked"`, pesan `Kerjakan pre-test dulu untuk membuka forum modul.` |
+| Modul archived dan request menulis/melapor setelah pre-test | `403` | `code: "forum_read_only"`; GET tetap tersedia bagi Learner yang sudah menyelesaikan pre-test |
 | Consent belum diberikan | `403` | `code: "consent_required"` |
-| Modul draft/tidak tersedia, atau posting target bukan topik untuk detail/balasan | `404` | Pesan data tidak ditemukan atau belum dapat diakses |
+| Modul draft/submitted/revision_required/approved/tidak aktif, atau posting target bukan topik untuk detail/balasan | `404` | `code: "forum_unavailable"` untuk modul yang tidak tersedia |
 | Isi tidak valid, unit bukan milik modul, laporan sendiri/duplikat | `422` | Pesan validasi berbahasa Indonesia |
 | Melebihi throttle tulis | `429` | Pesan ramah untuk mencoba lagi |
+
+Query pagination tidak menerima `per_page` di atas 50 atau `page` di bawah 1; validasi mengembalikan `422` dengan field `per_page` atau `page`. Seluruh route baca, termasuk untuk modul archived, tetap memerlukan pre-test selesai. Modul archived hanya memberi akses baca, sedangkan semua write dan laporan ditolak.
+
+#### Contoh response laporan dan error duplikat
+
+`POST /api/forum/posts/41/report` dengan `{"reason":"Mohon ditinjau."}` mengembalikan `201 Created`:
+
+```json
+{
+  "data": {
+    "id": 8,
+    "post_id": 41,
+    "reason": "Mohon ditinjau.",
+    "status": "pending",
+    "created_at": "2026-12-09T10:00:00.000000Z"
+  }
+}
+```
+
+Laporan yang sama untuk kedua kalinya mengembalikan `422 Unprocessable Entity`:
+
+```json
+{
+  "message": "Laporan Anda untuk posting ini sudah tercatat.",
+  "errors": {
+    "post": ["Laporan Anda untuk posting ini sudah tercatat."]
+  }
+}
+```
+
+### Unduhan Bacaan PDF
+
+Kedua route memerlukan Bearer token Sanctum Learner dan consent. Modul harus berstatus `published` serta berada dalam periode aktif, dan Learner harus memiliki pre-test modul yang selesai (`completed_at` terisi). Endpoint unit juga mewajibkan unit tersebut aktif. Endpoint gabungan memilih unit aktif saja dan mengurutkannya berdasarkan `sequence_order`.
+
+| Method | URL | Parameter | Response sukses |
+|---|---|---|---|
+| `GET` | `/api/units/{unit}/reading.pdf` | `unit` = ID unit aktif; tidak ada query/body | `200`, `application/pdf`, attachment bernama `sinau-{slug-modul}-unit-{slug-unit}.pdf` |
+| `GET` | `/api/modules/{module}/reading.pdf` | `module` = ID modul aktif; tidak ada query/body | `200`, `application/pdf`, attachment bernama `sinau-{slug-modul}-semua-unit.pdf` |
+
+Contoh header sukses untuk endpoint unit:
+
+```http
+HTTP/1.1 200 OK
+Content-Type: application/pdf
+Content-Disposition: attachment; filename="sinau-manajemen-rantai-pasok-unit-pemetaan-pemasok.pdf"
+Cache-Control: private, no-store
+X-Content-Type-Options: nosniff
+```
+
+Body sukses adalah byte PDF, bukan JSON. PDF satu unit memuat judul modul dan unit, lalu bacaan unit. PDF gabungan memuat sampul (judul modul, jumlah unit, tanggal unduh), daftar isi, lalu setiap bacaan unit aktif dimulai pada halaman baru. Footer menampilkan nomor halaman. Kedua format memakai renderer konten unit yang sama; HTML dibersihkan server dan Dompdf remote resources, PHP, serta JavaScript dinonaktifkan. Video atau sumber eksternal tidak dimuat.
+
+Detail `GET /api/modules/{module}` menyertakan `units[].can_download` (`true` bila pre-test selesai; unit dalam respons selalu aktif) dan `can_download_all` (`true` bila pre-test selesai dan ada unit aktif), serta `content_updated_at` (timestamp ISO 8601 terbaru untuk bacaan unit dalam modul atau `null` jika belum diketahui/tidak pernah diperbarui). Timestamp konten lama tidak ditebak; migration menambah kolom nullable.
+
+Throttle ada di konfigurasi `config/reading_downloads.php`: PDF satu unit maksimal 5 permintaan per menit per Learner, PDF gabungan maksimal 2 permintaan per menit per Learner. Default batas rendering: 20 detik, 50 unit gabungan, 250.000 karakter bacaan, dan total 20 MiB gambar privat tersemat. Batas tersebut ditolak secara eksplisit, tidak dibiarkan menjadi proses tanpa batas.
+
+| Kondisi | HTTP | Body JSON |
+|---|---:|---|
+| Token tidak ada/tidak valid | `401` | `{"message":"Sesi login Anda sudah berakhir. Silakan login kembali."}` |
+| Role bukan Learner | `403` | `code: "role_not_allowed"`, pesan `Akses tidak diizinkan untuk akun ini.` |
+| Consent belum diberikan | `403` | `code: "consent_required"` |
+| Modul tidak published/di luar periode aktif | `403` | `code: "module_unavailable"`, pesan `Unduhan hanya tersedia untuk modul terbit dalam periode aktif.` |
+| Pre-test belum selesai | `403` | `code: "pretest_required"`, pesan `Selesaikan pre-test modul terlebih dahulu untuk mengunduh bacaan.` |
+| Unit tidak aktif | `403` | `code: "unit_inactive"`, pesan `Unduhan hanya tersedia untuk unit yang aktif di modul.` |
+| Bacaan tidak tersedia | `422` | `code: "reading_unavailable"`, pesan `Belum ada bacaan unit yang tersedia untuk diunduh.` |
+| Dokumen melewati batas ukuran/kuota gambar | `413` | `code: "pdf_too_large"`, pesan `Materi terlalu besar untuk dibuat menjadi PDF. Kurangi ukuran bacaan atau jumlah unit.` |
+| Throttle endpoint unit terlampaui | `429` | `Terlalu banyak mengunduh bacaan unit. Silakan coba lagi beberapa saat.` |
+| Throttle endpoint gabungan terlampaui | `429` | `Terlalu banyak mengunduh bacaan modul. Silakan coba lagi beberapa saat.` |
+| Render melebihi batas waktu | `503` | `code: "pdf_generation_timeout"`, pesan `Pembuatan PDF terlalu lama. Kurangi ukuran materi atau coba lagi.` |
+| Render gagal | `503` | `code: "pdf_generation_failed"`, pesan `PDF bacaan gagal dibuat. Silakan coba lagi.` |
+| Batas waktu render tidak tersedia | `503` | `code: "pdf_generation_unavailable"`, pesan `Unduhan PDF sedang tidak tersedia. Silakan coba lagi.` |
 
 ---
 
@@ -1357,7 +1581,9 @@ Pembuatan topik, balasan, dan laporan masing-masing dibatasi 5 permintaan per me
 - `403`: role bukan Learner, consent belum disetujui, atau pengguna mencoba akses di luar wewenangnya. Untuk consent belum disetujui, gunakan `code: "consent_required"`.
 - `404`: modul, unit, attempt, kuis, atau posting tidak tersedia, bukan milik Learner, atau tidak boleh diakses pada state saat ini.
 - `422`: state alur tidak valid, soal kosong, kuis belum memenuhi batas, atau validasi body gagal.
+- `413`: dokumen PDF melewati batas ukuran/kuota yang dikonfigurasi.
 - `429`: untuk endpoint submit, update posisi, posting forum, balasan, atau pelaporan yang diberi throttle.
+- `503`: rendering PDF tidak tersedia, gagal, atau melewati batas waktu yang dikonfigurasi.
 
 Contoh `404` ramah:
 

@@ -24,6 +24,8 @@ erDiagram
     modules ||--o{ test_attempts : "per modul"
     users ||--o{ user_badges : "memperoleh"
     modules ||--o{ user_badges : "per modul"
+    users ||--o{ certificates : "memperoleh"
+    modules o|--o{ certificates : "snapshot modul opsional"
     modules ||--o{ forum_posts : "forum modul"
     units |o--o{ forum_posts : "unit opsional"
     users ||--o{ forum_posts : "penulis"
@@ -119,6 +121,7 @@ erDiagram
         TEXT learning_objective "NULL"
         VARCHAR video_url
         TEXT reading_content "materi singkat; HTML terbatas tersanitasi"
+        TIMESTAMP reading_content_updated_at "NULL; perubahan materi terakhir"
         INT sequence_order "UK with module_id"
         INT duration "NULL; seconds"
         BOOL is_active
@@ -184,6 +187,20 @@ erDiagram
         TIMESTAMP earned_at
         UNIQUE user_id_module_id
     }
+    certificates {
+        BIGINT id PK
+        BIGINT user_id FK
+        BIGINT module_id FK "NULL untuk milestone; NULL saat modul dihapus"
+        ENUM type "module, milestone"
+        TINYINT milestone_key "NULL untuk sertifikat modul; 1 untuk milestone"
+        VARCHAR certificate_number UK
+        VARCHAR verification_code UK
+        VARCHAR learner_name "snapshot"
+        VARCHAR module_title "snapshot judul/ambang"
+        TIMESTAMP issued_at
+        UNIQUE user_id_module_id
+        UNIQUE user_id_milestone_key
+    }
     forum_posts {
         BIGINT id PK
         BIGINT module_id FK
@@ -218,15 +235,16 @@ Keterangan: PK = Primary Key; FK = Foreign Key; UK = Unique Key. Satu baris `use
 | `module_extension_requests` | Menyimpan pengajuan perpanjangan Admin dan keputusan Superadmin beserta periode lama/baru, alasan, status, penentu, waktu, dan catatan keputusan. |
 | `module_reminders` | Mencegah pengiriman berulang pengingat masa aktif H-14/H-3 dalam periode yang sama. |
 | `notifications` | Menyimpan notifikasi in-panel per penerima, termasuk status baca; endpoint hanya mengizinkan penerima melihat atau menandainya terbaca. |
-| `units` | Menyimpan unit per modul beserta urutan unik per modul, video, tujuan, materi, durasi, dan `is_active` (default true). `duration` nullable dan disimpan dalam detik; form Admin menerima menit. `reading_content` berisi HTML terbatas yang disanitasi server. Gambar materi disimpan sebagai file privat dan dokumen impor diproses sementara. Kolom `is_active` tersedia, tetapi belum ada UI/route Admin untuk mengubahnya. |
+| `units` | Menyimpan unit per modul beserta urutan unik per modul, video, tujuan, materi, durasi, dan `is_active` (default true). `duration` nullable dan disimpan dalam detik; form Admin menerima menit. `reading_content` berisi HTML terbatas yang disanitasi server. `reading_content_updated_at` nullable diperbarui saat konten bacaan berubah; data lama tidak diberi timestamp rekaan dan tetap `NULL` sampai bacaan diubah. Gambar materi disimpan sebagai file privat dan dokumen impor diproses sementara. Kolom `is_active` tersedia, tetapi belum ada UI/route Admin untuk mengubahnya. |
 | `unit_quizzes` | Bank soal kuis atau studi kasus khusus tiap unit. Terikat pada `unit_id`. Setiap unit wajib memiliki 3 sampai 5 soal berformat pilihan ganda, checkbox, atau benar/salah beserta kunci dan pembahasan. |
 | `test_questions` | Bank soal Pre/Post per modul. Kolom `type` wajib bernilai `pre` atau `post`; `question_format` membedakan pilihan ganda, checkbox, atau benar/salah. `correct_keys` menyimpan semua kunci benar; `correct_key` dipertahankan sebagai kunci pertama untuk kompatibilitas data lama. |
-| `test_attempts` | Menyimpan skor dan status pengerjaan Pre/Post. `completed_at` nullable menandakan attempt belum selesai. Jawaban per soal disimpan terpisah. Forum ditetapkan terbuka setelah pre-test selesai, tetapi forum Learner belum diimplementasikan. |
+| `test_attempts` | Menyimpan skor dan status pengerjaan Pre/Post. `completed_at` nullable menandakan attempt belum selesai. Jawaban per soal disimpan terpisah. Akses forum Learner mensyaratkan pre-test selesai. |
 | `test_attempt_answers` | Menyimpan pilihan dan benar/salah tiap soal untuk satu attempt. `selected_keys` menyimpan satu atau beberapa pilihan Learner; `selected_key` dipertahankan sebagai pilihan pertama untuk kompatibilitas. Kombinasi `attempt_id` dan `question_id` unik; relasi ke attempt dan pertanyaan dihapus berantai. |
 | `learner_unit_progress` | Mencatat posisi video dan status selesai per Learner/unit. Kombinasi `user_id` dan `unit_id` unik. |
 | `unit_quiz_attempts` | Menyimpan skor dan waktu penyelesaian kuis unit. Penghapusan user atau unit dibatasi oleh FK (`RESTRICT`) agar riwayat tidak terhapus. Tabel tersedia, tetapi pengerjaan kuis Learner belum ada. |
 | `user_badges` | Menyimpan lencana personal per Learner/modul; pasangan user/modul unik. Tidak ada peringkat antar pengguna. |
-| `forum_posts` | Menyimpan topik dan balasan per modul, opsional terkait unit. `parent_id` mendukung balasan bertingkat dan memakai cascade saat parent dihapus. |
+| `certificates` | Menyimpan sertifikat modul atau milestone dengan snapshot nama, judul/ambang, nomor, kode verifikasi, dan waktu terbit. `module_id` nullable untuk milestone dan menjadi `NULL` bila modul dihapus; snapshot tetap dapat dipakai untuk unduhan/verifikasi setelah arsip/perubahan judul. Constraint mencegah duplikat modul per pengguna dan satu milestone per pengguna. |
+| `forum_posts` | Menyimpan topik dan balasan per modul, opsional terkait unit. `parent_id` menghubungkan balasan langsung ke topik dan memakai cascade saat parent dihapus. Learner tidak dapat mengubah atau menghapus posting; forum archived hanya-baca bagi Learner yang lulus pemeriksaan pre-test. |
 | `forum_reports` | Menyimpan laporan dengan status, pelapor, penangan, dan waktu penanganan. `post_id` nullable dan menjadi `NULL` ketika posting dihapus agar jejak laporan terjaga; satu pelapor hanya dapat melaporkan posting yang sama sekali. |
 
 ### 1.2 Kardinalitas dan Aturan Integritas
@@ -237,6 +255,7 @@ Keterangan: PK = Primary Key; FK = Foreign Key; UK = Unique Key. Satu baris `use
 - `modules` ke `units`: 1 : 1..N (satu modul terdiri atas satu atau lebih unit berurutan).
 - `units` ke `unit_quizzes`: 1 : 3..5 (setiap unit wajib memiliki 3 hingga 5 soal kuis/studi kasus).
 - `(module_id, sequence_order)` unik pada `units`; `(user_id, unit_id)` unik pada progres; `(user_id, module_id)` unik pada lencana; `(post_id, reported_by)` unik pada laporan.
+- `certificates` memiliki nomor dan kode verifikasi unik, `(user_id, module_id)` unik untuk sertifikat modul, dan `(user_id, milestone_key)` unik untuk satu sertifikat milestone per pengguna; `milestone_key=1` hanya terisi pada sertifikat milestone.
 - Batas kuis 3–5 divalidasi server ketika modul diterbitkan; batas ini tidak dinyatakan sebagai constraint database.
 - `modules` ke `forum_posts`: 1 : 0..N (forum dibuka per modul setelah Learner menyelesaikan pre-test).
 - `forum_posts` ke `forum_reports`: 1 : 0..N (setiap postingan forum dapat dilaporkan oleh beberapa Learner).

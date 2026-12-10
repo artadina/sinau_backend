@@ -206,9 +206,10 @@ Kebutuhan bisnis berikut diturunkan dari daftar kebutuhan fungsional (FR) dan li
 | BR-L11 | Pengguna mengerjakan pre-test sebelum modul dan post-test setelah semua unit selesai; satu soal per layar, progres tersimpan, tanpa batas waktu per soal, dan post-test dapat diulang. Soal dapat berformat pilihan ganda, checkbox, atau benar/salah. | Must | FR-L17, L18, L19, L22, L23 |
 | BR-L12 | Sistem menghitung skor otomatis, memberi kredit parsial pada jawaban checkbox sesuai aturan penilaian, dan menampilkan pembahasan singkat tiap soal. | Must | FR-L20, L21 |
 | BR-L13 | Setiap unit memiliki kuis atau studi kasus 3 sampai 5 soal berformat pilihan ganda, checkbox, atau benar/salah; setelah dikerjakan, pengguna melihat hasil dan pembahasan, dan dapat kembali ke materi unit lalu mengulang kuis kapan saja. | Must | FR-L28, L29, L30 (baru) |
-| BR-L14 | Setelah menyelesaikan pre-test, pengguna dapat mengakses forum diskusi modul kapan saja untuk bertanya ketika bingung saat mempelajari unit dan menjawab pertanyaan sesama Learner; Pengajar juga dapat membalas. Learner dapat melaporkan konten forum yang tidak pantas. | Must | FR-L31, L32, L33, L34, L35 (baru) |
+| BR-L14 | Setelah menyelesaikan pre-test, pengguna dapat mengakses forum diskusi modul kapan saja untuk bertanya ketika bingung saat mempelajari unit dan menjawab pertanyaan sesama Learner; Pengajar juga dapat membalas. Learner dapat melaporkan konten forum yang tidak pantas. Forum modul archived tetap dapat dibaca oleh Learner yang telah menyelesaikan pre-test, tetapi tidak dapat ditulis atau dilaporkan. | Must | FR-L31, L32, L33, L34, L35, L38 |
 | BR-L15 | Pengguna melihat riwayat skor pre dan post per modul (hanya milik sendiri), grafik perbandingan, dan ringkasan progres semua modul. | Must | FR-L24, L25, L26 |
 | BR-L16 | Pengguna mendapat lencana personal saat menyelesaikan modul, tanpa peringkat antar pengguna. | Must | FR-L27 |
+| BR-L17 | Pengguna dapat mengunduh PDF bacaan satu unit atau satu PDF gabungan bacaan seluruh unit aktif secara berurutan; video tidak disertakan. | Must | FR-L39 |
 
 ### 6.3 Kebutuhan Bisnis Admin / Pengajar (Web)
 
