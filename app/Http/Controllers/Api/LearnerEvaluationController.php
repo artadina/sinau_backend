@@ -14,6 +14,7 @@ use App\Models\Unit;
 use App\Models\UnitQuiz;
 use App\Models\UnitQuizAttempt;
 use App\Models\UserBadge;
+use App\Services\CertificateIssuanceService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -196,19 +197,27 @@ class LearnerEvaluationController extends Controller
     }
 
     // FR-L20, NFR-09: atomic finish and server-side score.
-    public function finishTest(Request $request, TestAttempt $attempt): JsonResponse
-    {
+    public function finishTest(
+        Request $request,
+        TestAttempt $attempt,
+        CertificateIssuanceService $certificates,
+    ): JsonResponse {
         $this->ensureAttemptOwner($attempt, (int) $request->user()->id);
         if ($attempt->completed_at !== null) {
-            return $this->finishedTestResponse($attempt, $this->badgeForOriginalPostAttempt($attempt));
+            return $this->finishedTestResponse(
+                $attempt,
+                $this->badgeForOriginalPostAttempt($attempt),
+                $certificates->certificatesForOriginalPostAttempt($attempt),
+            );
         }
 
-        $result = DB::transaction(function () use ($attempt): array {
+        $result = DB::transaction(function () use ($attempt, $certificates): array {
             $lockedAttempt = TestAttempt::query()->lockForUpdate()->findOrFail($attempt->id);
             if ($lockedAttempt->completed_at !== null) {
                 return $this->buildFinishedData(
                     $lockedAttempt,
                     $this->badgeForOriginalPostAttempt($lockedAttempt),
+                    $certificates->certificatesForOriginalPostAttempt($lockedAttempt),
                 );
             }
 
@@ -235,8 +244,9 @@ class LearnerEvaluationController extends Controller
             ]);
 
             $newBadge = $this->awardPostTestBadgeIfEligible($lockedAttempt);
+            $newCertificates = $certificates->issueForCompletedPostAttempt($lockedAttempt);
 
-            return $this->buildFinishedData($lockedAttempt, $newBadge);
+            return $this->buildFinishedData($lockedAttempt, $newBadge, $newCertificates);
         });
 
         return response()->json([
@@ -383,16 +393,22 @@ class LearnerEvaluationController extends Controller
     }
 
     // FR-L27, AC-28: preserve the first finish response when that same attempt is retried.
-    private function finishedTestResponse(TestAttempt $attempt, ?array $badge = null): JsonResponse
-    {
+    private function finishedTestResponse(
+        TestAttempt $attempt,
+        ?array $badge = null,
+        ?array $certificates = null,
+    ): JsonResponse {
         return response()->json([
             'message' => 'Pengerjaan tes selesai.',
-            'data' => $this->buildFinishedData($attempt, $badge),
+            'data' => $this->buildFinishedData($attempt, $badge, $certificates),
         ]);
     }
 
-    private function buildFinishedData(TestAttempt $attempt, ?array $newBadge = null): array
-    {
+    private function buildFinishedData(
+        TestAttempt $attempt,
+        ?array $newBadge = null,
+        ?array $certificates = null,
+    ): array {
         $answers = TestAttemptAnswer::query()
             ->where('attempt_id', $attempt->id)->orderBy('id')->with('question')->get();
         $results = $answers->values()->map(function (TestAttemptAnswer $answer, int $index) use ($attempt): array {
@@ -428,6 +444,7 @@ class LearnerEvaluationController extends Controller
             'appreciation' => 'Terima kasih sudah menyelesaikan tes.',
             'results' => $results,
             'badge' => $newBadge,
+            'certificates' => $certificates,
         ];
     }
 

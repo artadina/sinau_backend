@@ -2,10 +2,12 @@
 
 use App\Enums\Role;
 use App\Http\Controllers\Api\AccountController;
+use App\Http\Controllers\Api\CertificateController;
 use App\Http\Controllers\Api\LearnerEvaluationController;
 use App\Http\Controllers\Api\LearnerForumController;
 use App\Http\Controllers\Api\LearnerHistoryController;
 use App\Http\Controllers\Api\LearnerMaterialController;
+use App\Http\Controllers\Api\LearnerReadingDownloadController;
 use App\Http\Controllers\Web\Admin\UnitMaterialImageController;
 use Illuminate\Support\Facades\Route;
 
@@ -19,6 +21,11 @@ Route::post('/login', [AccountController::class, 'login'])
 Route::post('/forgot-password', [AccountController::class, 'forgotPassword'])
     ->middleware('throttle:api-forgot-password')
     ->name('api.password.email');
+
+// FR-L36, AC-63: public verification is rate-limited and reveals no test results.
+Route::post('/certificates/verify', [CertificateController::class, 'verify'])
+    ->middleware('throttle:api-certificate-verify')
+    ->name('api.certificates.verify');
 
 Route::middleware(['auth:sanctum', 'role:'.Role::Learner->value])->group(function (): void {
     Route::post('/logout', [AccountController::class, 'logout'])->name('api.logout');
@@ -36,6 +43,15 @@ Route::middleware(['auth:sanctum', 'role:'.Role::Learner->value, 'learner.consen
     Route::get('/modules', [LearnerMaterialController::class, 'index'])->name('api.modules.index');
     Route::get('/modules/{module}', [LearnerMaterialController::class, 'showModule'])->name('api.modules.show');
     Route::get('/units/{unit}', [LearnerMaterialController::class, 'showUnit'])->name('api.units.show');
+    // FR-L39, AC-68, AC-69: both downloads use learner consent and module-access middleware.
+    Route::get('/units/{unit}/reading.pdf', [LearnerReadingDownloadController::class, 'unit'])
+        ->middleware('throttle:api-unit-reading-download')
+        ->whereNumber('unit')
+        ->name('api.units.reading.download');
+    Route::get('/modules/{module}/reading.pdf', [LearnerReadingDownloadController::class, 'module'])
+        ->middleware('throttle:api-module-reading-download')
+        ->whereNumber('module')
+        ->name('api.modules.reading.download');
     Route::put('/units/{unit}/progress', [LearnerMaterialController::class, 'updateProgress'])
         ->name('api.units.progress.update');
     Route::post('/units/{unit}/complete', [LearnerMaterialController::class, 'complete'])
@@ -47,6 +63,14 @@ Route::middleware(['auth:sanctum', 'role:'.Role::Learner->value, 'learner.consen
     Route::get('/history/modules/{module}', [LearnerHistoryController::class, 'moduleHistory'])
         ->name('api.history.modules.show');
     Route::get('/badges', [LearnerHistoryController::class, 'badges'])->name('api.badges');
+    Route::get('/certificates', [CertificateController::class, 'index'])
+        ->name('api.certificates.index');
+    Route::get('/certificates/{certificate}', [CertificateController::class, 'show'])
+        ->whereNumber('certificate')
+        ->name('api.certificates.show');
+    Route::get('/certificates/{certificate}/pdf', [CertificateController::class, 'download'])
+        ->whereNumber('certificate')
+        ->name('api.certificates.download');
 
     // FR-L17–FR-L23, FR-L28–FR-L30: learner evaluation API.
     Route::get('/modules/{module}/tests/{type}', [LearnerEvaluationController::class, 'testInfo'])

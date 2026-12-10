@@ -10,11 +10,12 @@ use Illuminate\Support\Facades\DB;
 
 class LearnerHistoryService
 {
-    public function __construct(private readonly AdminResultsService $adminResults)
-    {
-    }
+    public function __construct(
+        private readonly AdminResultsService $adminResults,
+        private readonly LearnerModuleProgressService $moduleProgress,
+    ) {}
 
-    // FR-L26, FR-L27, AC-17, AC-30: aggregate only the authenticated Learner's published-module state.
+    // FR-L26, FR-L27, FR-L37, AC-17, AC-30, AC-65: aggregate the authenticated Learner's published-module state.
     public function progress(int $userId): array
     {
         $modules = Module::query()->published()->orderBy('title')->get(['id', 'title']);
@@ -22,22 +23,8 @@ class LearnerHistoryService
             return [];
         }
 
-        $moduleIds = $modules->pluck('id');
-        $activeUnitCounts = DB::table('units')
-            ->whereIn('module_id', $moduleIds)
-            ->where('is_active', true)
-            ->select('module_id', DB::raw('COUNT(*) as units_total'))
-            ->groupBy('module_id')
-            ->pluck('units_total', 'module_id');
-        $completedUnitCounts = DB::table('learner_unit_progress')
-            ->join('units', 'units.id', '=', 'learner_unit_progress.unit_id')
-            ->where('learner_unit_progress.user_id', $userId)
-            ->where('learner_unit_progress.is_completed', true)
-            ->where('units.is_active', true)
-            ->whereIn('units.module_id', $moduleIds)
-            ->select('units.module_id', DB::raw('COUNT(*) as units_completed'))
-            ->groupBy('units.module_id')
-            ->pluck('units_completed', 'units.module_id');
+        $moduleIds = collect($modules->modelKeys());
+        $progressByModule = $this->moduleProgress->summaries($modules, $userId);
         $attemptCounts = TestAttempt::query()
             ->where('user_id', $userId)
             ->whereIn('module_id', $moduleIds)
@@ -61,8 +48,7 @@ class LearnerHistoryService
             ->keyBy('module_id');
 
         return $modules->map(function (Module $module) use (
-            $activeUnitCounts,
-            $completedUnitCounts,
+            $progressByModule,
             $attemptCounts,
             $unfinishedAttempts,
             $preAttempts,
@@ -70,8 +56,9 @@ class LearnerHistoryService
             $badges,
         ): array {
             $moduleId = (int) $module->id;
-            $unitsTotal = (int) ($activeUnitCounts[$moduleId] ?? 0);
-            $unitsCompleted = (int) ($completedUnitCounts[$moduleId] ?? 0);
+            $progress = $progressByModule[$moduleId];
+            $unitsTotal = $progress['units_total'];
+            $unitsCompleted = $progress['units_completed'];
             $unitsRemaining = max(0, $unitsTotal - $unitsCompleted);
             $unfinishedForModule = $unfinishedAttempts->get($moduleId, collect());
             $preAttempt = $preAttempts->get($moduleId);
@@ -80,9 +67,13 @@ class LearnerHistoryService
 
             return [
                 'module' => ['id' => $moduleId, 'title' => $module->title],
-                'progress_percent' => $unitsTotal === 0
-                    ? 0
-                    : (int) round($unitsCompleted / $unitsTotal * 100),
+                'progress_percent' => $progress['progress_percentage'],
+                'progress' => [
+                    'completed_steps' => $progress['completed_steps'],
+                    'total_steps' => $progress['total_steps'],
+                    'position_label' => $progress['position_label'],
+                    'steps' => $progress['steps'],
+                ],
                 'units_completed' => $unitsCompleted,
                 'units_total' => $unitsTotal,
                 'pre_test' => [

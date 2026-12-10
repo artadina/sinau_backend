@@ -4,8 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Module extends Model
 {
@@ -130,5 +130,11 @@ class Module extends Model
     public function extensionRequests(): HasMany
     {
         return $this->hasMany(ModuleExtensionRequest::class)->latest();
+    }
+
+    // FR-L36, AC-63: retain module certificates through archive and downgrade transitions.
+    public function certificates(): HasMany
+    {
+        return $this->hasMany(Certificate::class);
     }
 }

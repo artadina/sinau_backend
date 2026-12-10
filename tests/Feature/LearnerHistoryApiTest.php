@@ -55,7 +55,9 @@ class LearnerHistoryApiTest extends TestCase
 
         $response->assertJsonCount(1, 'data')
             ->assertJsonPath('data.0.module.id', $module->id)
-            ->assertJsonPath('data.0.progress_percent', 50)
+            ->assertJsonPath('data.0.progress_percent', 75)
+            ->assertJsonPath('data.0.progress.completed_steps', 3)
+            ->assertJsonPath('data.0.progress.total_steps', 4)
             ->assertJsonPath('data.0.units_completed', 1)
             ->assertJsonPath('data.0.units_total', 2)
             ->assertJsonPath('data.0.pre_test.status', 'completed')

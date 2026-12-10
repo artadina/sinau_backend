@@ -46,18 +46,40 @@ class AppServiceProvider extends ServiceProvider
             );
         });
 
-        // FR-L01, FR-L03, FR-L04: apply localized built-in limits to public account routes.
+        // FR-L01, FR-L03, FR-L04, FR-L35, FR-L39: apply configured per-user limits to write routes.
         foreach ([
             'api-login' => [5, 'Terlalu banyak percobaan login. Silakan coba lagi beberapa saat.'],
             'api-register' => [5, 'Terlalu banyak percobaan. Silakan coba lagi beberapa saat.'],
             'api-forgot-password' => [3, 'Terlalu banyak permintaan reset password. Silakan coba lagi beberapa saat.'],
-            'api-forum-topics' => [5, 'Terlalu banyak membuat topik. Silakan coba lagi beberapa saat.'],
-            'api-forum-replies' => [5, 'Terlalu banyak mengirim balasan. Silakan coba lagi beberapa saat.'],
-            'api-forum-reports' => [5, 'Terlalu banyak mengirim laporan. Silakan coba lagi beberapa saat.'],
+            'api-forum-topics' => [
+                (int) config('forum.rate_limits.topics_per_minute'),
+                'Terlalu banyak membuat topik. Silakan coba lagi beberapa saat.',
+            ],
+            'api-forum-replies' => [
+                (int) config('forum.rate_limits.replies_per_minute'),
+                'Terlalu banyak mengirim balasan. Silakan coba lagi beberapa saat.',
+            ],
+            'api-forum-reports' => [
+                (int) config('forum.rate_limits.reports_per_minute'),
+                'Terlalu banyak mengirim laporan. Silakan coba lagi beberapa saat.',
+            ],
+            'api-unit-reading-download' => [
+                (int) config('reading_downloads.rate_limits.unit_per_minute'),
+                'Terlalu banyak mengunduh bacaan unit. Silakan coba lagi beberapa saat.',
+            ],
+            'api-module-reading-download' => [
+                (int) config('reading_downloads.rate_limits.module_per_minute'),
+                'Terlalu banyak mengunduh bacaan modul. Silakan coba lagi beberapa saat.',
+            ],
+            'api-certificate-verify' => [10, 'Terlalu banyak verifikasi sertifikat. Silakan coba lagi beberapa saat.'],
         ] as $name => [$perMinute, $message]) {
             RateLimiter::for($name, static function (Request $request) use ($name, $perMinute, $message): Limit {
                 return Limit::perMinute($perMinute)
                     ->by(str_starts_with($name, 'api-forum-')
+                        || in_array($name, [
+                            'api-unit-reading-download',
+                            'api-module-reading-download',
+                        ], true)
                         ? 'user:'.$request->user()->id
                         : $request->ip())
                     ->response(static fn (Request $request, array $headers): JsonResponse => response()->json(
