@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\Role;
+use App\Models\ForumPost;
 use App\Models\Module;
 use App\Models\TestAttempt;
 use App\Models\Unit;
@@ -47,6 +48,39 @@ class LearnerMaterialApiTest extends TestCase
             ->assertJsonPath('data.0.progress.completed_steps', 1)
             ->assertJsonPath('data.0.progress.total_steps', 4)
             ->assertJsonPath('data.0.progress.position_label', 'Menunggu pre-test');
+    }
+
+    // FR-L42, AC-76: expose only the creator display name and label soft-deleted Admins.
+    public function test_module_lists_and_detail_return_creator_display_name(): void
+    {
+        $learner = $this->learner();
+        $module = $this->module();
+        $creator = $module->creator;
+        $creator->update(['name' => 'Ayu Pratama']);
+
+        $this->withToken($this->token($learner))->getJson('/api/modules')
+            ->assertOk()
+            ->assertJsonPath('data.0.creator_name', 'Ayu Pratama')
+            ->assertJsonMissingPath('data.0.creator.email');
+
+        $this->withToken($this->token($learner))->getJson('/api/modules/trending')
+            ->assertOk()
+            ->assertJsonPath('data.0.creator_name', 'Ayu Pratama');
+
+        $this->withToken($this->token($learner))->getJson("/api/modules/{$module->id}")
+            ->assertOk()
+            ->assertJsonPath('data.creator_name', 'Ayu Pratama')
+            ->assertJsonMissingPath('data.creator.email');
+
+        $creator->delete();
+
+        $this->withToken($this->token($learner))->getJson('/api/modules')
+            ->assertOk()
+            ->assertJsonPath('data.0.creator_name', 'Ayu Pratama (akun dihapus)');
+
+        $this->withToken($this->token($learner))->getJson("/api/modules/{$module->id}")
+            ->assertOk()
+            ->assertJsonPath('data.creator_name', 'Ayu Pratama (akun dihapus)');
     }
 
     // FR-L08, FR-L26, FR-L27: list module status in activity order and keep drafts hidden.
@@ -101,6 +135,67 @@ class LearnerMaterialApiTest extends TestCase
             array_column($modules, 'status'),
         );
         $this->assertNotContains($draft->id, array_column($modules, 'id'));
+    }
+
+    // FR-L41, AB-19, AC-75: count unique pre-test starters and rank active modules without exposing identities.
+    public function test_module_popularity_counts_unique_learners_and_trending_is_stably_ranked(): void
+    {
+        $viewer = $this->learner();
+        $firstLearner = $this->learner();
+        $secondLearner = $this->learner();
+        $thirdLearner = $this->learner();
+        $deletedLearner = $this->learner();
+        $admin = User::factory()->create(['role' => Role::Admin->value]);
+        $mostPopular = $this->module();
+        $tieByIdFirst = $this->module();
+        $tieByIdSecond = $this->module();
+        $draft = $this->module(status: 'draft');
+
+        $createAttempt = function (User $user, Module $module, string $type, mixed $completedAt = null): void {
+            TestAttempt::query()->create([
+                'user_id' => $user->id,
+                'module_id' => $module->id,
+                'type' => $type,
+                'score' => 0,
+                'completed_at' => $completedAt,
+            ]);
+        };
+
+        $createAttempt($firstLearner, $mostPopular, 'pre', now()->subYears(2));
+        $createAttempt($firstLearner, $mostPopular, 'pre');
+        $createAttempt($secondLearner, $mostPopular, 'pre', now()->subYear());
+        $createAttempt($secondLearner, $mostPopular, 'post', now());
+        $createAttempt($deletedLearner, $mostPopular, 'pre');
+        $deletedLearner->delete();
+        $createAttempt($admin, $mostPopular, 'pre');
+        $createAttempt($firstLearner, $draft, 'pre');
+        $createAttempt($thirdLearner, $tieByIdFirst, 'pre');
+        $createAttempt($viewer, $tieByIdSecond, 'pre');
+
+        $trending = $this->withToken($this->token($viewer))
+            ->getJson('/api/modules/trending')
+            ->assertOk()
+            ->assertJsonCount(3, 'data')
+            ->assertJsonPath('data.0.id', $mostPopular->id)
+            ->assertJsonPath('data.0.learner_count', 2)
+            ->assertJsonPath('data.0.popularity_rank', 1)
+            ->assertJsonPath('data.1.id', $tieByIdFirst->id)
+            ->assertJsonPath('data.1.learner_count', 1)
+            ->assertJsonPath('data.1.popularity_rank', 2)
+            ->assertJsonPath('data.2.id', $tieByIdSecond->id)
+            ->assertJsonPath('data.2.popularity_rank', 3)
+            ->json('data');
+        $this->assertArrayNotHasKey('user_id', $trending[0]);
+
+        $modules = $this->withToken($this->token($viewer))->getJson('/api/modules')
+            ->assertOk()
+            ->json('data');
+        $mostPopularSummary = collect($modules)->firstWhere('id', $mostPopular->id);
+        $this->assertSame(1, $mostPopularSummary['popularity_rank']);
+        $this->assertSame(2, $mostPopularSummary['learner_count']);
+        $this->withToken($this->token($viewer))->getJson("/api/modules/{$mostPopular->id}")
+            ->assertOk()
+            ->assertJsonPath('data.learner_count', 2);
     }
 
     // FR-L08, AC-14: cover paths stay relative so mobile resolves them against its API host.
@@ -271,6 +366,91 @@ class LearnerMaterialApiTest extends TestCase
         $this->withToken($this->token($learner))->getJson("/api/units/{$inactive->id}")
             ->assertForbidden()
             ->assertJsonPath('code', 'unit_inactive');
+    }
+
+    // FR-L40, AB-18, AC-74: expose module lock state while blocking module-specific activity APIs.
+    public function test_active_module_lock_blocks_other_module_activity_but_keeps_status_visible(): void
+    {
+        $learner = $this->learner();
+        $activeModule = $this->module();
+        $otherModule = $this->module();
+        $otherUnit = $this->unit($otherModule, 1);
+        TestAttempt::query()->create([
+            'user_id' => $learner->id,
+            'module_id' => $activeModule->id,
+            'type' => 'pre',
+            'score' => 0,
+            'completed_at' => null,
+        ]);
+        $otherAttempt = TestAttempt::query()->create([
+            'user_id' => $learner->id,
+            'module_id' => $otherModule->id,
+            'type' => 'pre',
+            'score' => 0,
+            'completed_at' => null,
+        ]);
+        $otherPost = ForumPost::query()->create([
+            'module_id' => $otherModule->id,
+            'unit_id' => null,
+            'user_id' => $learner->id,
+            'parent_id' => null,
+            'content' => 'Topik modul lain.',
+        ]);
+        $token = $this->token($learner);
+
+        $modules = $this->withToken($token)->getJson('/api/modules')->assertOk()->json('data');
+        $otherSummary = collect($modules)->firstWhere('id', $otherModule->id);
+        $this->assertTrue($otherSummary['locked']);
+
+        $this->withToken($token)->getJson("/api/modules/{$otherModule->id}")
+            ->assertOk()
+            ->assertJsonPath('data.locked', true)
+            ->assertJsonPath('data.units.0.can_download', false);
+        $progress = $this->withToken($token)->getJson('/api/progress')
+            ->assertOk()
+            ->json('data');
+        $otherProgress = collect($progress)->firstWhere('module.id', $otherModule->id);
+        $this->assertTrue($otherProgress['locked']);
+
+        $this->withToken($token)->getJson("/api/units/{$otherUnit->id}")
+            ->assertForbidden()
+            ->assertJsonPath('code', 'module_locked');
+        $this->withToken($token)->putJson("/api/units/{$otherUnit->id}/progress", [
+            'last_video_pos' => 30,
+        ])->assertForbidden()
+            ->assertJsonPath('code', 'module_locked');
+        $this->withToken($token)->postJson("/api/units/{$otherUnit->id}/complete")
+            ->assertForbidden()
+            ->assertJsonPath('code', 'module_locked');
+        $this->withToken($token)->getJson("/api/units/{$otherUnit->id}/quiz")
+            ->assertForbidden()
+            ->assertJsonPath('code', 'module_locked');
+        $this->withToken($token)->postJson("/api/units/{$otherUnit->id}/quiz/submit", [
+            'answers' => [],
+        ])->assertForbidden()
+            ->assertJsonPath('code', 'module_locked');
+        $this->withToken($token)->getJson("/api/units/{$otherUnit->id}/reading.pdf")
+            ->assertForbidden()
+            ->assertJsonPath('code', 'module_locked');
+        $this->withToken($token)->getJson("/api/modules/{$otherModule->id}/reading.pdf")
+            ->assertForbidden()
+            ->assertJsonPath('code', 'module_locked');
+        $this->withToken($token)->getJson("/api/modules/{$otherModule->id}/forum")
+            ->assertForbidden()
+            ->assertJsonPath('code', 'module_locked');
+        $this->withToken($token)->getJson("/api/units/{$otherUnit->id}/material/images/example.png")
+            ->assertForbidden()
+            ->assertJsonPath('code', 'module_locked');
+        $this->withToken($token)->putJson("/api/test-attempts/{$otherAttempt->id}/answers", [
+            'answers' => [],
+        ])->assertForbidden()
+            ->assertJsonPath('code', 'module_locked');
+        $this->withToken($token)->postJson("/api/test-attempts/{$otherAttempt->id}/finish")
+            ->assertForbidden()
+            ->assertJsonPath('code', 'module_locked');
+        $this->withToken($token)->getJson("/api/forum/posts/{$otherPost->id}")
+            ->assertForbidden()
+            ->assertJsonPath('code', 'module_locked');
     }
 
     // FR-L13, FR-L14, AC-17, AC-18: completion is idempotent and home resumes the latest unit.

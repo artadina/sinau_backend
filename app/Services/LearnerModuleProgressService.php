@@ -8,13 +8,16 @@ use Illuminate\Support\Facades\DB;
 
 class LearnerModuleProgressService
 {
-    // FR-L08, FR-L26, FR-L27, FR-L37: aggregate activity status and progress in bounded batch queries.
+    public function __construct(private readonly LearnerModuleAccessService $moduleAccess) {}
+
+    // FR-L08, FR-L26, FR-L27, FR-L37, FR-L40, AC-74: aggregate progress and cross-module lock state.
     public function summaries(EloquentCollection $modules, int $userId): array
     {
         $moduleIds = $modules->modelKeys();
         if ($moduleIds === []) {
             return [];
         }
+        $activeModuleId = $this->moduleAccess->activeModuleId($userId);
 
         $unitsByModule = DB::table('units')
             ->leftJoin('learner_unit_progress as progress', function ($join) use ($userId): void {
@@ -105,6 +108,7 @@ class LearnerModuleProgressService
 
             $summaries[$moduleId] = [
                 'status' => $status,
+                'locked' => $activeModuleId !== null && $activeModuleId !== $moduleId,
                 'last_activity_at' => $activityTimestamps->last(),
                 'progress_percentage' => $percentage,
                 'completed_steps' => $completedSteps,

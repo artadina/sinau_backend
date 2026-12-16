@@ -17,7 +17,7 @@ use RuntimeException;
 
 class DemoHistorySeeder extends Seeder
 {
-    // FR-A06, FR-A08, FR-A10, FR-L24–FR-L27, AC-28–AC-31, AC-38–AC-40
+    // FR-A06, FR-A08, FR-A10, FR-L24–FR-L27, FR-L41, AB-19, AC-28–AC-31, AC-38–AC-40, AC-75
     public function run(): void
     {
         if (app()->environment('production')) {

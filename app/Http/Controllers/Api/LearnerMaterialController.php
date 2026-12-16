@@ -12,6 +12,7 @@ use App\Http\Resources\Api\LearnerUnitProgressResource;
 use App\Http\Resources\Api\LearnerUnitResource;
 use App\Models\Module;
 use App\Models\Unit;
+use App\Services\LearnerModulePopularityService;
 use App\Services\LearnerModuleProgressService;
 use App\Services\MaterialHtmlSanitizer;
 use App\Services\VideoUrlParser;
@@ -19,16 +20,64 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 
 class LearnerMaterialController extends Controller
 {
-    // FR-L08, FR-L37, AB-08, AC-14, AC-65: aggregate module metadata and owner progress without N+1 queries.
-    public function index(Request $request, LearnerModuleProgressService $moduleProgress)
+    // FR-L08, FR-L37, FR-L41, FR-L42, AB-08, AC-14, AC-65, AC-75, AC-76: include creator and popularity while preserving learner-progress ordering.
+    public function index(
+        Request $request,
+        LearnerModuleProgressService $moduleProgress,
+        LearnerModulePopularityService $popularity,
+    ): AnonymousResourceCollection {
+        return $this->moduleList($request, $moduleProgress, $popularity);
+    }
+
+    // FR-L41, AB-19, AC-75: provide active modules in a separate all-time popularity order.
+    public function trending(
+        Request $request,
+        LearnerModuleProgressService $moduleProgress,
+        LearnerModulePopularityService $popularity,
+    ): AnonymousResourceCollection {
+        return $this->moduleList($request, $moduleProgress, $popularity, true);
+    }
+
+    // FR-L08, FR-L37, FR-L41, FR-L42, AC-14, AC-65, AC-75, AC-76: share creator and summary data across both list orders.
+    private function moduleList(
+        Request $request,
+        LearnerModuleProgressService $moduleProgress,
+        LearnerModulePopularityService $popularity,
+        bool $sortByPopularity = false,
+    ): AnonymousResourceCollection {
+        $modules = $this->availableModules();
+        $progressByModule = $moduleProgress->summaries($modules, (int) $request->user()->id);
+        $learnerCounts = $popularity->learnerCounts($modules->modelKeys());
+        $popularityRanks = $popularity->ranks($learnerCounts);
+
+        $modules = $sortByPopularity
+            ? $popularity->sortModulesByPopularity($modules, $learnerCounts)
+            : $moduleProgress->sortModulesByLearnerStatus($modules, $progressByModule);
+        $modules->each(function (Module $module) use ($progressByModule, $learnerCounts, $popularityRanks): void {
+            $moduleId = (int) $module->id;
+            $summary = $progressByModule[$moduleId];
+            $summary['learner_count'] = $learnerCounts[$moduleId];
+            $summary['popularity_rank'] = $popularityRanks[$moduleId];
+            $module->setAttribute('learner_status', $summary['status']);
+            $module->setAttribute('progress_percentage', $summary['progress_percentage']);
+            $module->setAttribute('progress_summary', $summary);
+        });
+
+        return LearnerModuleSummaryResource::collection($modules);
+    }
+
+    // FR-L08, FR-L41, FR-L42, AB-08, AC-14, AC-75, AC-76: load module creators and active-unit metadata.
+    private function availableModules(): Collection
     {
-        $modules = Module::query()
+        return Module::query()
             ->published()
+            ->with('creator:id,name,deleted_at')
             ->withCount([
                 'units as active_unit_count' => fn ($query) => $query->where('is_active', true),
             ])
@@ -38,36 +87,29 @@ class LearnerMaterialController extends Controller
                     ->whereNotNull('duration'),
             ], 'duration')
             ->get();
-
-        $progressByModule = $moduleProgress->summaries($modules, (int) $request->user()->id);
-        $modules = $moduleProgress->sortModulesByLearnerStatus($modules, $progressByModule);
-        $modules->each(function (Module $module) use ($progressByModule): void {
-            $summary = $progressByModule[$module->id];
-            $module->setAttribute('learner_status', $summary['status']);
-            $module->setAttribute('progress_percentage', $summary['progress_percentage']);
-            $module->setAttribute('progress_summary', $summary);
-        });
-
-        return LearnerModuleSummaryResource::collection($modules);
     }
 
-    // FR-L09, FR-L37, FR-L39, AB-03, AC-14, AC-65, AC-68: aggregate module state and download capability.
+    // FR-L09, FR-L37, FR-L39, FR-L40, FR-L42, AB-03, AC-14, AC-65, AC-68, AC-74, AC-76: aggregate module access and progress.
     public function showModule(
         Request $request,
         Module $module,
         LearnerModuleProgressService $moduleProgress,
+        LearnerModulePopularityService $popularity,
     ): LearnerModuleDetailResource {
         abort_unless(Module::published()->whereKey($module->id)->exists(), 404);
 
         $module->load([
             'units' => fn ($query) => $query->where('is_active', true)->orderBy('sequence_order'),
+            'creator:id,name,deleted_at',
         ]);
         $summary = $moduleProgress->summaries(
             new Collection([$module]),
             (int) $request->user()->id,
         )[$module->id];
+        $summary['learner_count'] = $popularity->learnerCounts([(int) $module->id])[(int) $module->id];
         $unitSteps = collect($summary['steps'])->where('type', 'unit')->keyBy('unit_id');
-        $canDownload = $summary['pre_test_status'] === 'selesai'
+        $canDownload = ! $summary['locked']
+            && $summary['pre_test_status'] === 'selesai'
             && $module->units->isNotEmpty();
         $module->units->each(function (Unit $unit) use ($unitSteps, $canDownload): void {
             $unit->setAttribute('learner_status', $unitSteps->get($unit->id)['status']);

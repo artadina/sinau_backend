@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureActiveLearnerModule;
 use App\Http\Middleware\EnsureEditableModule;
 use App\Http\Middleware\EnsureForumOpen;
 use App\Http\Middleware\EnsureLearnerConsent;
@@ -25,6 +26,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => EnsureRole::class,
             'learner.consent' => EnsureLearnerConsent::class,
+            'learner.module.access' => EnsureActiveLearnerModule::class,
             'learner.forum.open' => EnsureForumOpen::class,
             'module.owner' => EnsureModuleOwner::class,
             'module.editable' => EnsureEditableModule::class,

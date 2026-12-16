@@ -41,20 +41,26 @@ Route::middleware(['auth:sanctum', 'role:'.Role::Learner->value])->group(functio
 // FR-L08–FR-L14, FR-S03: learner material API is scoped to the token owner and requires consent.
 Route::middleware(['auth:sanctum', 'role:'.Role::Learner->value, 'learner.consent'])->group(function (): void {
     Route::get('/modules', [LearnerMaterialController::class, 'index'])->name('api.modules.index');
+    Route::get('/modules/trending', [LearnerMaterialController::class, 'trending'])
+        ->name('api.modules.trending');
     Route::get('/modules/{module}', [LearnerMaterialController::class, 'showModule'])->name('api.modules.show');
-    Route::get('/units/{unit}', [LearnerMaterialController::class, 'showUnit'])->name('api.units.show');
+    Route::get('/units/{unit}', [LearnerMaterialController::class, 'showUnit'])
+        ->middleware('learner.module.access')
+        ->name('api.units.show');
     // FR-L39, AC-68, AC-69: both downloads use learner consent and module-access middleware.
     Route::get('/units/{unit}/reading.pdf', [LearnerReadingDownloadController::class, 'unit'])
-        ->middleware('throttle:api-unit-reading-download')
+        ->middleware(['learner.module.access', 'throttle:api-unit-reading-download'])
         ->whereNumber('unit')
         ->name('api.units.reading.download');
     Route::get('/modules/{module}/reading.pdf', [LearnerReadingDownloadController::class, 'module'])
-        ->middleware('throttle:api-module-reading-download')
+        ->middleware(['learner.module.access', 'throttle:api-module-reading-download'])
         ->whereNumber('module')
         ->name('api.modules.reading.download');
     Route::put('/units/{unit}/progress', [LearnerMaterialController::class, 'updateProgress'])
+        ->middleware('learner.module.access')
         ->name('api.units.progress.update');
     Route::post('/units/{unit}/complete', [LearnerMaterialController::class, 'complete'])
+        ->middleware('learner.module.access')
         ->name('api.units.complete');
     Route::get('/home', [LearnerMaterialController::class, 'home'])->name('api.home');
 
@@ -76,26 +82,32 @@ Route::middleware(['auth:sanctum', 'role:'.Role::Learner->value, 'learner.consen
     Route::get('/modules/{module}/tests/{type}', [LearnerEvaluationController::class, 'testInfo'])
         ->name('api.tests.info');
     Route::post('/modules/{module}/tests/{type}/start', [LearnerEvaluationController::class, 'startTest'])
+        ->middleware('learner.module.access')
         ->name('api.tests.start');
     Route::get('/modules/{module}/pre-test', [LearnerEvaluationController::class, 'testInfo'])
         ->defaults('type', 'pre')
         ->name('api.pre-test.info');
     Route::post('/modules/{module}/pre-test/attempts', [LearnerEvaluationController::class, 'startTest'])
         ->defaults('type', 'pre')
+        ->middleware('learner.module.access')
         ->name('api.pre-test.attempts.store');
     Route::put('/test-attempts/{attempt}/answers', [LearnerEvaluationController::class, 'saveAnswers'])
+        ->middleware('learner.module.access')
         ->name('api.test-attempts.answers');
     Route::post('/test-attempts/{attempt}/finish', [LearnerEvaluationController::class, 'finishTest'])
+        ->middleware('learner.module.access')
         ->name('api.test-attempts.finish');
     Route::get('/test-attempts/{attempt}/result', [LearnerEvaluationController::class, 'testResult'])
         ->name('api.test-attempts.result');
     Route::get('/units/{unit}/quiz', [LearnerEvaluationController::class, 'unitQuiz'])
+        ->middleware('learner.module.access')
         ->name('api.units.quiz');
     Route::post('/units/{unit}/quiz/submit', [LearnerEvaluationController::class, 'submitUnitQuiz'])
+        ->middleware('learner.module.access')
         ->name('api.units.quiz.submit');
 
     // FR-L31–FR-L35: forum routes require consent and a completed module pre-test.
-    Route::middleware('learner.forum.open')->group(function (): void {
+    Route::middleware(['learner.module.access', 'learner.forum.open'])->group(function (): void {
         Route::get('/modules/{module}/forum', [LearnerForumController::class, 'index'])
             ->name('api.forum.topics.index');
         Route::post('/modules/{module}/forum/topics', [LearnerForumController::class, 'storeTopic'])
@@ -113,6 +125,6 @@ Route::middleware(['auth:sanctum', 'role:'.Role::Learner->value, 'learner.consen
 });
 
 Route::get('/units/{unit}/material/images/{image}', [UnitMaterialImageController::class, 'showForLearner'])
-    ->middleware(['auth:sanctum', 'role:learner', 'learner.consent'])
+    ->middleware(['auth:sanctum', 'role:learner', 'learner.consent', 'learner.module.access'])
     ->where('image', '[A-Za-z0-9.-]+')
     ->name('api.units.material-images.show');

@@ -43,6 +43,58 @@ class LearnerEvaluationApiTest extends TestCase
         $this->assertNotNull(TestAttempt::query()->findOrFail($start->json('data.attempt_id'))->last_activity_at);
     }
 
+    // FR-L40, AB-18, AC-74: keep one started module active until its post-test is completed.
+    public function test_other_module_stays_locked_until_active_module_posttest_finishes(): void
+    {
+        $learner = $this->learner();
+        $activeModule = $this->module();
+        $activeUnit = $this->unit($activeModule);
+        $otherModule = $this->module();
+        $this->unit($otherModule);
+        $this->test_questions($activeModule, 'pre', 2);
+        $this->test_questions($activeModule, 'post', 2);
+        $this->test_questions($otherModule, 'pre', 2);
+        $token = $this->token($learner);
+
+        $activePre = $this->withToken($token)
+            ->postJson("/api/modules/{$activeModule->id}/tests/pre/start")
+            ->assertCreated();
+        $activeAttemptId = $activePre->json('data.attempt_id');
+
+        $this->withToken($token)
+            ->getJson("/api/modules/{$otherModule->id}/tests/pre")
+            ->assertOk()
+            ->assertJsonPath('data.locked', true)
+            ->assertJsonPath('data.module_locked', true);
+        $this->withToken($token)
+            ->postJson("/api/modules/{$otherModule->id}/tests/pre/start")
+            ->assertForbidden()
+            ->assertJsonPath('code', 'module_locked');
+
+        $this->withToken($token)
+            ->postJson("/api/test-attempts/{$activeAttemptId}/finish")
+            ->assertOk();
+        DB::table('learner_unit_progress')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $activeUnit->id,
+            'last_video_pos' => 300,
+            'is_completed' => true,
+            'updated_at' => now(),
+        ]);
+        $post = $this->withToken($token)
+            ->postJson("/api/modules/{$activeModule->id}/tests/post/start")
+            ->assertCreated();
+
+        $this->withToken($token)
+            ->postJson("/api/test-attempts/{$post->json('data.attempt_id')}/finish")
+            ->assertOk();
+
+        $this->withToken($token)
+            ->postJson("/api/modules/{$otherModule->id}/tests/pre/start")
+            ->assertCreated()
+            ->assertJsonPath('data.type', 'pre');
+    }
+
     // FR-L17, FR-L22, AC-19, AC-20, AC-21: unit access, start, and idempotent resume.
     public function test_pretest_unlocks_units_and_resume_keeps_the_same_question_set(): void
     {
@@ -102,7 +154,7 @@ class LearnerEvaluationApiTest extends TestCase
             ->assertJsonPath('code', 'pretest_already_done');
     }
 
-    // AC-22, AC-28: pre-test scoring is visible after finish without per-question correctness or answers.
+    // FR-L20, FR-L21, AC-77: finished pre-test results include correctness and explanations.
     public function test_finish_scores_blank_and_checkbox_answers_accurately(): void
     {
         $learner = $this->learner();
@@ -139,20 +191,80 @@ class LearnerEvaluationApiTest extends TestCase
             ->assertOk();
         $this->assertEquals(25.0, $finish->json('data.score'));
         $finish
-            ->assertJsonMissingPath('data.results.0.correct_keys')
-            ->assertJsonMissingPath('data.results.0.is_correct')
-            ->assertJsonMissingPath('data.results.0.credit')
-            ->assertJsonMissingPath('data.results.0.explanation')
-            ->assertJsonMissingPath('data.results.1.correct_keys')
-            ->assertJsonMissingPath('data.results.1.explanation');
+            ->assertJsonPath('data.results.0.correct_keys', ['A'])
+            ->assertJsonPath('data.results.0.is_correct', false)
+            ->assertJsonPath('data.results.0.credit', 0)
+            ->assertJsonPath('data.results.0.explanation', 'A adalah kunci.')
+            ->assertJsonPath('data.results.1.correct_keys', ['A', 'B'])
+            ->assertJsonPath('data.results.1.is_correct', false)
+            ->assertJsonPath('data.results.1.credit', 0.5)
+            ->assertJsonPath('data.results.1.explanation', 'A dan B benar.');
 
         $result = $this->withToken($this->token($learner))
             ->getJson("/api/test-attempts/{$attemptId}/result")
             ->assertOk();
         $result
             ->assertJsonPath('data.score', 25)
-            ->assertJsonMissingPath('data.results.0.correct_keys')
-            ->assertJsonMissingPath('data.results.0.explanation');
+            ->assertJsonPath('data.results.0.learner_answers', [])
+            ->assertJsonPath('data.results.0.correct_keys', ['A'])
+            ->assertJsonPath('data.results.0.is_correct', false)
+            ->assertJsonPath('data.results.0.explanation', 'A adalah kunci.');
+    }
+
+    // FR-L20, FR-L21, AB-17, AC-77: evaluate true/false answers and return the key after pre-test completion.
+    public function test_pretest_true_false_results_include_selected_and_correct_answers(): void
+    {
+        $learner = $this->learner();
+        $module = $this->module(preCount: 2);
+        $correctAnswer = TestQuestion::query()->create([
+            'module_id' => $module->id,
+            'type' => 'pre',
+            'question_format' => 'true_false',
+            'question_text' => 'Pernyataan pertama?',
+            'options' => ['A' => 'Benar', 'B' => 'Salah'],
+            'correct_key' => 'B',
+            'correct_keys' => ['B'],
+            'explanation' => 'Pernyataan pertama salah.',
+        ]);
+        $incorrectAnswer = TestQuestion::query()->create([
+            'module_id' => $module->id,
+            'type' => 'pre',
+            'question_format' => 'true_false',
+            'question_text' => 'Pernyataan kedua?',
+            'options' => ['A' => 'Benar', 'B' => 'Salah'],
+            'correct_key' => 'B',
+            'correct_keys' => ['B'],
+            'explanation' => 'Pernyataan kedua salah.',
+        ]);
+
+        $start = $this->withToken($this->token($learner))
+            ->postJson("/api/modules/{$module->id}/tests/pre/start")
+            ->assertCreated()
+            ->assertJsonMissingPath('data.questions.0.correct_keys')
+            ->assertJsonMissingPath('data.questions.0.explanation');
+        $attemptId = $start->json('data.attempt_id');
+
+        $this->withToken($this->token($learner))
+            ->putJson("/api/test-attempts/{$attemptId}/answers", [
+                'answers' => [
+                    ['question_id' => $correctAnswer->id, 'selected_keys' => ['B']],
+                    ['question_id' => $incorrectAnswer->id, 'selected_keys' => ['A']],
+                ],
+            ])->assertOk();
+
+        $this->withToken($this->token($learner))
+            ->postJson("/api/test-attempts/{$attemptId}/finish")
+            ->assertOk()
+            ->assertJsonPath('data.score', 50)
+            ->assertJsonPath('data.results.0.learner_answers', ['B'])
+            ->assertJsonPath('data.results.0.correct_keys', ['B'])
+            ->assertJsonPath('data.results.0.is_correct', true)
+            ->assertJsonPath('data.results.0.credit', 1)
+            ->assertJsonPath('data.results.0.explanation', 'Pernyataan pertama salah.')
+            ->assertJsonPath('data.results.1.learner_answers', ['A'])
+            ->assertJsonPath('data.results.1.correct_keys', ['B'])
+            ->assertJsonPath('data.results.1.is_correct', false)
+            ->assertJsonPath('data.results.1.explanation', 'Pernyataan kedua salah.');
     }
 
     // AC-27, AC-29: post lock and repeated attempts.

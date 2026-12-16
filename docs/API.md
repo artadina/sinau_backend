@@ -530,8 +530,9 @@ Modul tersedia hanya bila statusnya `published` dan tanggal hari ini berada di a
 
 | Method | URL | Tujuan | FR/AC |
 |---|---|---|---|
-| `GET` | `/api/modules` | Daftar modul aktif-terbit, jumlah unit aktif, estimasi durasi, dan progres langkah pemilik token | FR-L08, FR-L37; AB-08; AC-14, AC-65 |
-| `GET` | `/api/modules/{module}` | Detail tujuan, unit aktif berurutan, status tes, progres, dan metadata izin/kesegaran unduhan | FR-L09, FR-L37, FR-L39; AB-03; AC-14, AC-65, AC-70 |
+| `GET` | `/api/modules` | Daftar modul aktif-terbit dengan progres, nama Admin pembuat, jumlah peminat unik, dan peringkat popularitas tanpa mengubah urutan progres | FR-L08, FR-L37, FR-L41, FR-L42; AB-08, AB-19; AC-14, AC-65, AC-75, AC-76 |
+| `GET` | `/api/modules/trending` | Daftar modul aktif-terbit diurutkan berdasarkan jumlah Learner unik yang memulai pre-test, termasuk nama Admin pembuat | FR-L41, FR-L42; AB-19; AC-75, AC-76 |
+| `GET` | `/api/modules/{module}` | Detail tujuan, nama Admin pembuat, unit aktif berurutan, status tes, progres, jumlah peminat unik, dan metadata izin/kesegaran unduhan | FR-L09, FR-L37, FR-L39, FR-L41, FR-L42; AB-03; AC-14, AC-65, AC-70, AC-75, AC-76 |
 | `GET` | `/api/units/{unit}` | Materi unit aktif, data video aman, posisi terakhir, dan status selesai | FR-L10, FR-L11, FR-L12, FR-S07; AC-15, AC-16, AC-18, AC-19; EC-03 |
 | `GET` | `/api/units/{unit}/reading.pdf` | Unduh PDF bacaan satu unit aktif sebagai attachment | FR-L39; AC-68, AC-69 |
 | `GET` | `/api/modules/{module}/reading.pdf` | Unduh satu PDF gabungan bacaan seluruh unit aktif | FR-L39; AC-68, AC-69 |
@@ -540,10 +541,14 @@ Modul tersedia hanya bila statusnya `published` dan tanggal hari ini berada di a
 | `GET` | `/api/home` | Ambil unit terakhir dipelajari untuk kartu “Lanjutkan belajar” | FR-L14; AC-17 |
 | `GET` | `/api/units/{unit}/material/images/{image}` | Ambil gambar privat yang dirujuk materi unit dari modul aktif-terbit | FR-L11; AB-08; AC-14, AC-45 |
 
+### Kunci lintas-modul Learner
+
+Jika Learner sudah membuat attempt pre-test di modul aktif, endpoint aktivitas modul lain ditolak dengan `403` dan `code: "module_locked"` sampai post-test modul aktif selesai. Cakupannya adalah akses materi/unit, simpan progres/penyelesaian unit, kuis, mulai atau melanjutkan tes, simpan/jalankan attempt tes, forum, unduhan bacaan, serta gambar materi. `GET /api/modules`, detail modul, informasi tes, progres, riwayat, dan hasil tes tetap dapat dibaca; daftar, detail, dan progres menyertakan `locked: true` untuk modul lain.
+
 ### GET /api/modules
 
 **Auth:** Bearer token Learner + consent.
-**FR/AC:** FR-L08, FR-L37, AB-08, AC-14, AC-65.
+**FR/AC:** FR-L08, FR-L37, FR-L40, FR-L41, FR-L42, AB-08, AB-19, AC-14, AC-65, AC-74, AC-75, AC-76.
 
 **Respons sukses `200 OK`** — hanya modul published dalam periode aktif:
 
@@ -554,10 +559,14 @@ Modul tersedia hanya bila statusnya `published` dan tanggal hari ini berada di a
       "id": 8,
       "title": "Manajemen Rantai Pasok",
       "description": "Pelajari pengelolaan bahan baku dan persediaan.",
+      "creator_name": "Ayu Pratama",
       "cover": "/storage/module-covers/supply-chain.jpg",
       "active_unit_count": 3,
       "estimated_duration": 900,
       "status": "in_progress",
+      "locked": false,
+      "learner_count": 24,
+      "popularity_rank": 1,
       "progress_percentage": 40,
       "progress": {
         "completed_steps": 2,
@@ -572,13 +581,25 @@ Modul tersedia hanya bila statusnya `published` dan tanggal hari ini berada di a
 `cover` adalah URL/path gambar sampul atau `null`. `active_unit_count` menghitung unit aktif saja. `estimated_duration` adalah jumlah durasi unit aktif yang memiliki durasi, dalam detik. `progress_percentage` menghitung langkah selesai dibagi jumlah langkah (pre-test + unit aktif + post-test), dibulatkan ke bilangan bulat. Langkah tes dihitung selesai bila ada attempt tes selesai. `progress` berisi jumlah langkah selesai/total dan label posisi; label dapat berupa `Menunggu pre-test`, `Unit 2 dari 3`, `Menunggu post-test`, atau `Selesai`. Progres dihitung dari keadaan terkini dan tidak disimpan; perubahan jumlah unit langsung mengubah denominator.
 
 `status` modul bernilai `in_progress`, `not_started`, atau `completed`. `completed` berarti post-test selesai setelah seluruh unit aktif selesai, sesuai syarat lencana. `in_progress` berarti ada attempt pre-test (sedang atau selesai) atau baris progres unit aktif; selain itu `not_started`. Urutan respons: `in_progress` dengan aktivitas terbaru lebih dahulu, lalu `not_started`, lalu `completed`. Jika waktunya sama atau tidak ada aktivitas, ID modul menaik menjadi pemutus urutan yang stabil.
+`locked` bernilai `true` bila Learner harus menyelesaikan modul aktif lain terlebih dahulu; modul tetap ditampilkan agar status dan progresnya dapat dilihat.
+`learner_count` adalah jumlah akun Learner aktif yang berbeda dengan setidaknya satu attempt pre-test di modul, tanpa batas waktu; pengulangan attempt tidak menambah hitungan. `popularity_rank` adalah peringkat di antara seluruh modul aktif-terbit, jumlah lebih besar mendapat peringkat lebih tinggi dan ID modul menaik menjadi pemutus seri. Daftar ini tetap diurutkan menurut status/progres Learner; gunakan `/api/modules/trending` untuk urutan popularitas.
+`creator_name` adalah nama tampilan Admin pembuat modul; untuk Admin yang dihapus, nilainya diberi akhiran `(akun dihapus)`. Field ini tidak memuat email atau data akun lainnya.
+
+**Error:** `401` sesi tidak valid; `403` role bukan Learner atau consent belum diberikan (`consent_required`); `429` terlalu banyak permintaan.
+
+### GET /api/modules/trending
+
+**Auth:** Bearer token Learner + consent.
+**FR/AC:** FR-L41, FR-L42, AB-19, AC-75, AC-76.
+
+Mengembalikan bentuk resource modul yang sama dengan `GET /api/modules`, diurutkan berdasarkan `learner_count` menurun dan ID modul menaik. Hanya modul published dalam periode aktif yang disertakan; seluruh daftar dikembalikan tanpa mengubah urutan default `GET /api/modules`. `learner_count` menghitung akun Learner yang tidak dihapus dengan minimal satu attempt pre-test (`type=pre`) sepanjang waktu. Attempt berulang dihitung satu kali; post-test dan role selain Learner tidak dihitung. Respons hanya memuat agregat dan tidak membocorkan ID atau identitas Learner. `creator_name` mengikuti format pada `GET /api/modules`.
 
 **Error:** `401` sesi tidak valid; `403` role bukan Learner atau consent belum diberikan (`consent_required`); `429` terlalu banyak permintaan.
 
 ### GET /api/modules/{module}
 
 **Auth:** Bearer token Learner + consent.
-**FR/AC:** FR-L09, FR-L37, FR-L39, AB-03, AB-08, AC-14, AC-65, AC-68, AC-70.
+**FR/AC:** FR-L09, FR-L37, FR-L39, FR-L40, FR-L41, FR-L42, AB-03, AB-08, AB-19, AC-14, AC-65, AC-68, AC-70, AC-74, AC-75, AC-76.
 
 **Respons sukses `200 OK`**
 
@@ -588,7 +609,10 @@ Modul tersedia hanya bila statusnya `published` dan tanggal hari ini berada di a
     "id": 8,
     "title": "Manajemen Rantai Pasok",
     "description": "Pelajari pengelolaan bahan baku dan persediaan.",
+    "creator_name": "Ayu Pratama",
     "learning_objectives": "Mampu mengelola bahan baku dan persediaan.",
+    "locked": false,
+    "learner_count": 24,
     "progress_percentage": 40,
     "can_download_all": true,
     "content_updated_at": "2026-12-09T10:00:00+00:00",
@@ -615,7 +639,8 @@ Modul tersedia hanya bila statusnya `published` dan tanggal hari ini berada di a
 }
 ```
 
-`progress.steps` selalu berurutan pre-test, seluruh unit aktif, lalu post-test. Tiap langkah mempunyai `status` (`belum`, `sedang`, `selesai`) dan `locked`; status unit yang juga ada di `units` tetap menggunakan kontrak lama. `pre_test.status` dan `post_test.status` memakai nilai Indonesia (`belum`, `sedang`, `selesai`, atau `terkunci` untuk post-test). `can_download` bernilai `true` per unit aktif dan `can_download_all` bernilai `true` bila Learner sudah menyelesaikan pre-test. `content_updated_at` adalah timestamp perubahan bacaan terbaru dalam modul sebagai ISO 8601, atau `null` bila tidak ada timestamp (termasuk data lama sebelum migration). Endpoint ini hanya mencantumkan unit aktif. Modul tidak ditemukan atau tidak tersedia (termasuk draft, belum aktif, dan kedaluwarsa) menghasilkan `404`.
+`locked` bernilai `true` bila modul lain sedang aktif untuk Learner tersebut. `progress.steps` selalu berurutan pre-test, seluruh unit aktif, lalu post-test. Tiap langkah mempunyai `status` (`belum`, `sedang`, `selesai`) dan `locked`; status unit yang juga ada di `units` tetap menggunakan kontrak lama. `pre_test.status` dan `post_test.status` memakai nilai Indonesia (`belum`, `sedang`, `selesai`, atau `terkunci` untuk post-test). `can_download` bernilai `true` per unit aktif dan `can_download_all` bernilai `true` bila Learner sudah menyelesaikan pre-test dan modul tidak terkunci. `content_updated_at` adalah timestamp perubahan bacaan terbaru dalam modul sebagai ISO 8601, atau `null` bila tidak ada timestamp (termasuk data lama sebelum migration). Endpoint ini hanya mencantumkan unit aktif. Modul tidak ditemukan atau tidak tersedia (termasuk draft, belum aktif, dan kedaluwarsa) menghasilkan `404`.
+`creator_name` adalah nama tampilan Admin pembuat modul; Admin yang dihapus memiliki akhiran `(akun dihapus)`. Tidak ada email atau data akun lain yang disertakan.
 
 **Error:** `401`; `403` role/consent; `404` modul tidak ditemukan atau tidak tersedia; `429`.
 
@@ -750,12 +775,12 @@ Semua endpoint di bagian ini butuh token Learner dan consent. Tanpa consent, res
 | `GET` | `/api/modules/{module}/tests/{type}` | Informasi pembuka, status pengerjaan, dan status kunci untuk pre/post; `type=pre|post` | FR-L17, FR-L18, FR-L19; AC-19, AC-20, AC-27 |
 | `POST` | `/api/modules/{module}/tests/{type}/start` | Memulai atau melanjutkan satu pengerjaan milik Learner; pre hanya satu selesai, post dapat mulai ulang | FR-L22, FR-L23, AB-05; AC-21, AC-29 |
 | `PUT` | `/api/test-attempts/{attempt}/answers` | Autosave satu atau beberapa jawaban milik pengerjaan itu | FR-L22, AB-17; AC-21 |
-| `POST` | `/api/test-attempts/{attempt}/finish` | Menyelesaikan pengerjaan, menghitung skor di server dalam satu transaksi | FR-L20, FR-L22, NFR-09; AC-22, AC-28 |
-| `GET` | `/api/test-attempts/{attempt}/result` | Hasil setelah selesai; kunci dan pembahasan hanya untuk post-test | FR-L20, FR-L21; AC-28 |
+| `POST` | `/api/test-attempts/{attempt}/finish` | Menyelesaikan pengerjaan, menghitung skor di server dalam satu transaksi, dan mengembalikan koreksi setelah selesai | FR-L20, FR-L21, FR-L22, NFR-09; AC-22, AC-28, AC-77 |
+| `GET` | `/api/test-attempts/{attempt}/result` | Hasil setelah selesai dengan jawaban dan pembahasan untuk pre-test maupun post-test | FR-L20, FR-L21; AC-28, AC-77 |
 | `GET` | `/api/units/{unit}/quiz` | Memuat kuis 3–5 soal milik unit | FR-L28; AC-24, AC-25 |
 | `POST` | `/api/units/{unit}/quiz/submit` | Mengirim semua jawaban kuis sekali jalan dan menyimpan satu attempt latihan | FR-L29, FR-L30, AB-04; AC-25, AC-26 |
 
-`type` selain `pre` atau `post` ditolak `404`. Modul draft/tidak aktif menghasilkan `404`. Semua soal sebelum tes selesai atau kuis sebelum submit hanya memuat `id`, `question_text`, `question_format`, `options`, dan posisi soal. Field `correct_key`, `correct_keys`, dan `explanation` tidak boleh ada pada respons sebelum submit. Hasil pre-test tetap menyertakan skor tetapi tidak membocorkan kunci, pembahasan, atau status benar per soal. Pembahasan dan kunci hanya ada pada hasil post-test yang sudah selesai atau hasil submit kuis. Skor tes dan kuis dihitung dari jawaban yang diberikan; pilihan checkbox mendapat kredit parsial sesuai AB-17.
+`type` selain `pre` atau `post` ditolak `404`. Modul draft/tidak aktif menghasilkan `404`. Semua soal sebelum tes selesai atau kuis sebelum submit hanya memuat `id`, `question_text`, `question_format`, `options`, dan posisi soal. Field `correct_key`, `correct_keys`, dan `explanation` tidak boleh ada pada respons sebelum submit. Hasil pre-test dan post-test yang selesai memuat `learner_answers`, `correct_keys`, `is_correct`, `credit`, serta `explanation` per soal. Hasil submit kuis juga memuat kunci dan pembahasan. Skor tes dan kuis dihitung dari jawaban yang diberikan; pilihan checkbox mendapat kredit parsial sesuai AB-17.
 
 ### GET /api/modules/{module}/tests/{type}
 
@@ -773,6 +798,7 @@ Semua endpoint di bagian ini butuh token Learner dan consent. Tanpa consent, res
     "estimated_minutes": 10,
     "status": "belum_mulai",
     "locked": false,
+    "module_locked": false,
     "pre_test_notice": "Ini hanya untuk mengetahui pemahaman awalmu, bukan penilaian",
     "attempt_id": null
   }
@@ -798,6 +824,7 @@ Untuk post-test yang terkunci:
 ```
 
 Status bernilai `belum_mulai`, `sedang_berjalan`, `selesai`, atau `terkunci`. Pre-test yang selesai tidak dapat dimulai lagi. Post-test selesai dapat dipergunakan hanya untuk menampilkan status; memulai akan membuat pengerjaan baru.
+`module_locked` bernilai `true` dan `locked` bernilai `true` bila modul lain sedang aktif; endpoint informasi ini tetap mengembalikan `200` agar aplikasi dapat menampilkan status terkunci.
 
 **Error:** `401`; `403` consent/role; `404` modul tidak published/dalam periode aktif atau `type` tidak valid; `429`.
 
@@ -835,7 +862,7 @@ Status bernilai `belum_mulai`, `sedang_berjalan`, `selesai`, atau `terkunci`. Pr
 
 Server memilih tepat jumlah soal yang dikonfigurasi. Bila `shuffle_questions=true`, urutan acak ditentukan saat attempt dibuat dan dipertahankan saat dilanjutkan. Jawaban awal kosong memakai `[]`; satu baris `test_attempt_answers` dibuat untuk setiap soal yang dipilih. Respons tidak memuat `correct_key`, `correct_keys`, atau `explanation`.
 
-**Error:** `403` post-test terkunci atau role/consent dengan kode `post_test_locked`; `404` modul/tipe tidak ditemukan; `422` `pretest_already_done` atau `insufficient_questions`; `429`.
+**Error:** `403` modul lain sedang aktif (`module_locked`), post-test terkunci (`post_test_locked`), atau role/consent; `404` modul/tipe tidak ditemukan; `422` `pretest_already_done` atau `insufficient_questions`; `429`.
 
 Contoh pre-test sudah selesai:
 
@@ -899,7 +926,7 @@ Jawaban kosong boleh disimpan sebagai array kosong. `question_id` harus termasuk
 ### POST /api/test-attempts/{attempt}/finish
 
 **Auth:** Bearer token Learner + consent.
-**FR/AC:** FR-L20, FR-L21, FR-L36, NFR-09, AB-05; AC-22, AC-28, AC-63, AC-64.
+**FR/AC:** FR-L20, FR-L21, FR-L36, NFR-09, AB-05; AC-22, AC-28, AC-63, AC-64, AC-77.
 
 **Body request:** tidak ada. Klien harus mengonfirmasi soal kosong sebelum memanggil endpoint.
 
@@ -1056,7 +1083,7 @@ Skor = jumlah nilai jawaban benar dibagi jumlah soal diberikan × 100, dibulatka
 ### GET /api/test-attempts/{attempt}/result
 
 **Auth:** Bearer token Learner + consent.
-**FR/AC:** FR-L20, FR-L21; AB-05; AC-28.
+**FR/AC:** FR-L20, FR-L21; AB-05; AC-28, AC-77.
 
 **Respons sukses `200 OK`:** bentuk data sama dengan respons finish. Jika attempt belum selesai menghasilkan `403` dengan `code: "attempt_not_finished"` dan pesan `"Hasil tes baru tersedia setelah pengerjaan diselesaikan."`
 
@@ -1167,6 +1194,7 @@ Mengembalikan semua modul `published` dalam periode aktif, masing-masing satu ka
 |---|---|---|
 | `module` | object | `{id: integer, title: string}` |
 | `status` | string | `in_progress`, `not_started`, atau `completed`, mengikuti definisi dan syarat lencana di `GET /api/modules` |
+| `locked` | boolean | `true` bila modul lain sedang aktif untuk Learner ini |
 | `progress_percent` | integer | Persentase langkah pre-test + unit aktif + post-test selesai dibagi total langkah, dibulatkan |
 | `progress` | object | `completed_steps`, `total_steps`, `position_label`, dan `steps` berisi status langkah |
 | `units_completed` | integer | Jumlah unit aktif yang selesai |

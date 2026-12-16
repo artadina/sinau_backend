@@ -7,14 +7,17 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class LearnerModuleDetailResource extends JsonResource
 {
-    // FR-L09, FR-L37, FR-L39, AB-03, AC-65, AC-68: return step states and reading download metadata.
+    // FR-L09, FR-L37, FR-L39–FR-L42, AB-03, AC-65, AC-68, AC-74–AC-76: return creator, progress, access, and popularity.
     public function toArray(Request $request): array
     {
         return [
             'id' => $this->id,
             'title' => $this->title,
             'description' => $this->description,
+            'creator_name' => $this->creator?->display_name,
             'learning_objectives' => $this->learning_objectives,
+            'locked' => (bool) $this->progress_summary['locked'],
+            'learner_count' => (int) $this->progress_summary['learner_count'],
             'progress_percentage' => (int) $this->progress_percentage,
             'progress' => [
                 'completed_steps' => (int) $this->progress_summary['completed_steps'],

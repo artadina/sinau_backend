@@ -210,6 +210,9 @@ Kebutuhan bisnis berikut diturunkan dari daftar kebutuhan fungsional (FR) dan li
 | BR-L15 | Pengguna melihat riwayat skor pre dan post per modul (hanya milik sendiri), grafik perbandingan, dan ringkasan progres semua modul. | Must | FR-L24, L25, L26 |
 | BR-L16 | Pengguna mendapat lencana personal saat menyelesaikan modul, tanpa peringkat antar pengguna. | Must | FR-L27 |
 | BR-L17 | Pengguna dapat mengunduh PDF bacaan satu unit atau satu PDF gabungan bacaan seluruh unit aktif secara berurutan; video tidak disertakan. | Must | FR-L39 |
+| BR-L18 | Learner hanya dapat menjalankan satu modul pada satu waktu; modul lain terbuka setelah post-test modul yang sedang berjalan selesai. | Must | FR-L40 |
+| BR-L19 | Learner dapat melihat jumlah peminat unik setiap modul dan daftar modul populer pada aplikasi mobile. | Should | FR-L41 |
+| BR-L20 | Learner dapat melihat nama Admin pembuat pada setiap modul yang tersedia di aplikasi mobile. | Must | FR-L42 |
 
 ### 6.3 Kebutuhan Bisnis Admin / Pengajar (Web)
 

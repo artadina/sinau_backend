@@ -7,7 +7,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 class LearnerProgressResource extends JsonResource
 {
-    // FR-L26, FR-L27, FR-L37, AC-17, AC-65: serialize progress and score values as JSON numbers.
+    // FR-L26, FR-L27, FR-L37, FR-L40, AC-17, AC-65, AC-74: serialize progress, lock, and score values.
     public function toArray(Request $request): array
     {
         $badge = $this->resource['badge'];
@@ -15,6 +15,7 @@ class LearnerProgressResource extends JsonResource
         return [
             'module' => $this->resource['module'],
             'status' => $this->resource['status'],
+            'locked' => (bool) $this->resource['locked'],
             'progress_percent' => (int) $this->resource['progress_percent'],
             'progress' => $this->resource['progress'],
             'units_completed' => (int) $this->resource['units_completed'],

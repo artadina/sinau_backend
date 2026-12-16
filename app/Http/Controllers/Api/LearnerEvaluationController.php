@@ -15,6 +15,7 @@ use App\Models\UnitQuiz;
 use App\Models\UnitQuizAttempt;
 use App\Models\UserBadge;
 use App\Services\CertificateIssuanceService;
+use App\Services\LearnerModuleAccessService;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,15 +23,31 @@ use Illuminate\Support\Facades\DB;
 
 class LearnerEvaluationController extends Controller
 {
-    // FR-L17, FR-L18, FR-L19: opening state for a test.
-    public function testInfo(Request $request, Module $module, string $type): JsonResponse
-    {
+    // FR-L17, FR-L18, FR-L19, FR-L40, AC-74: opening state also reports cross-module locking.
+    public function testInfo(
+        Request $request,
+        Module $module,
+        string $type,
+        LearnerModuleAccessService $moduleAccess,
+    ): JsonResponse {
         $this->ensureAvailableModule($module);
         $this->ensureType($type);
 
         $count = $type === 'pre'
             ? (int) $module->pre_question_count
             : (int) $module->post_question_count;
+        if ($moduleAccess->isLocked((int) $request->user()->id, (int) $module->id)) {
+            return response()->json(['data' => [
+                'type' => $type,
+                'title' => ($type === 'pre' ? 'Pre-test ' : 'Post-test ').$module->title,
+                'question_count' => $count,
+                'estimated_minutes' => max(1, (int) ceil($count * 2)),
+                'status' => 'terkunci',
+                'locked' => true,
+                'module_locked' => true,
+                'message' => 'Selesaikan modul yang sedang berjalan sampai post-test sebelum membuka modul lain.',
+            ]]);
+        }
 
         $attempts = TestAttempt::query()
             ->where('user_id', $request->user()->id)
@@ -52,6 +69,7 @@ class LearnerEvaluationController extends Controller
                     'estimated_minutes' => max(1, (int) ceil($count * 2)),
                     'status' => 'terkunci',
                     'locked' => true,
+                    'module_locked' => false,
                     'remaining_active_units' => $remaining,
                     'message' => "Selesaikan {$remaining} unit tersisa untuk membuka post-test.",
                     'hint' => 'Kembali ke materi, lalu tandai setiap unit sebagai selesai.',
@@ -68,6 +86,7 @@ class LearnerEvaluationController extends Controller
             'estimated_minutes' => max(1, (int) ceil($count * 2)),
             'status' => $status,
             'locked' => false,
+            'module_locked' => false,
             'attempt_id' => $status === 'sedang_berjalan' ? $running->id : null,
             ...($type === 'pre'
                 ? ['pre_test_notice' => 'Ini hanya untuk mengetahui pemahaman awalmu, bukan penilaian']
@@ -76,52 +95,64 @@ class LearnerEvaluationController extends Controller
     }
 
     // FR-L22, FR-L23, AB-05: start once or resume; post-test creates a new attempt.
-    public function startTest(Request $request, Module $module, string $type): JsonResponse
-    {
+    public function startTest(
+        Request $request,
+        Module $module,
+        string $type,
+        LearnerModuleAccessService $moduleAccess,
+    ): JsonResponse {
         $this->ensureAvailableModule($module);
         $this->ensureType($type);
         $userId = (int) $request->user()->id;
 
-        if ($type === 'post') {
-            $remaining = $this->remainingActiveUnits($module, $userId);
-            if ($remaining > 0) {
-                $this->abortWithCode(403, 'post_test_locked',
-                    "Selesaikan {$remaining} unit tersisa untuk membuka post-test.");
+        [$attempt, $created] = DB::transaction(function () use (
+            $userId,
+            $module,
+            $type,
+            $moduleAccess,
+        ): array {
+            DB::table('users')->where('id', $userId)->lockForUpdate()->first();
+            $moduleAccess->ensureAccessible($userId, (int) $module->id);
+
+            if ($type === 'post') {
+                $remaining = $this->remainingActiveUnits($module, $userId);
+                if ($remaining > 0) {
+                    $this->abortWithCode(403, 'post_test_locked',
+                        "Selesaikan {$remaining} unit tersisa untuk membuka post-test.");
+                }
+            } else {
+                $preCompleted = TestAttempt::query()
+                    ->where('user_id', $userId)->where('module_id', $module->id)
+                    ->where('type', 'pre')->whereNotNull('completed_at')->exists();
+                if ($preCompleted) {
+                    $this->abortWithCode(422, 'pretest_already_done',
+                        'Pre-test modul ini sudah pernah diselesaikan dan tidak dapat diulang.');
+                }
             }
-        } else {
-            $preCompleted = TestAttempt::query()
-                ->where('user_id', $userId)->where('module_id', $module->id)
-                ->where('type', 'pre')->whereNotNull('completed_at')->exists();
-            if ($preCompleted) {
-                $this->abortWithCode(422, 'pretest_already_done',
-                    'Pre-test modul ini sudah pernah diselesaikan dan tidak dapat diulang.');
+
+            $running = TestAttempt::query()
+                ->where('user_id', $userId)->where('module_id', $module->id)->where('type', $type)
+                ->whereNull('completed_at')->latest('id')->first();
+            if ($running !== null) {
+                $running->update(['last_activity_at' => now()]);
+
+                return [$running, false];
             }
-        }
 
-        $running = TestAttempt::query()
-            ->where('user_id', $userId)->where('module_id', $module->id)->where('type', $type)
-            ->whereNull('completed_at')->latest('id')->first();
+            $count = $type === 'pre'
+                ? (int) $module->pre_question_count
+                : (int) $module->post_question_count;
+            $questions = TestQuestion::query()
+                ->where('module_id', $module->id)->where('type', $type)->orderBy('id')->get();
+            if ($count < 1 || $questions->count() < $count) {
+                $this->abortWithCode(422, 'insufficient_questions',
+                    'Bank soal modul belum memiliki cukup soal untuk tes ini.',
+                    ['required' => $count, 'available' => $questions->count()]);
+            }
 
-        if ($running !== null) {
-            $running->update(['last_activity_at' => now()]);
-
-            return $this->runningTestResponse($running, 'Pengerjaan tes dilanjutkan.');
-        }
-
-        $count = $type === 'pre' ? (int) $module->pre_question_count : (int) $module->post_question_count;
-        $questions = TestQuestion::query()
-            ->where('module_id', $module->id)->where('type', $type)->orderBy('id')->get();
-        if ($count < 1 || $questions->count() < $count) {
-            $this->abortWithCode(422, 'insufficient_questions',
-                'Bank soal modul belum memiliki cukup soal untuk tes ini.',
-                ['required' => $count, 'available' => $questions->count()]);
-        }
-
-        $selected = $module->shuffle_questions
-            ? $questions->shuffle()->take($count)
-            : $questions->take($count);
-
-        $attempt = DB::transaction(function () use ($userId, $module, $type, $selected): TestAttempt {
+            $selected = $module->shuffle_questions
+                ? $questions->shuffle()->take($count)
+                : $questions->take($count);
             $attempt = TestAttempt::query()->create([
                 'user_id' => $userId,
                 'module_id' => $module->id,
@@ -140,10 +171,14 @@ class LearnerEvaluationController extends Controller
                 ]);
             }
 
-            return $attempt;
+            return [$attempt, true];
         });
 
-        return $this->runningTestResponse($attempt, 'Pengerjaan tes berhasil dimulai.', 201);
+        return $this->runningTestResponse(
+            $attempt,
+            $created ? 'Pengerjaan tes berhasil dimulai.' : 'Pengerjaan tes dilanjutkan.',
+            $created ? 201 : 200,
+        );
     }
 
     // FR-L22, AC-21: autosave one or several answers.
@@ -410,6 +445,7 @@ class LearnerEvaluationController extends Controller
         ]);
     }
 
+    // FR-L21, AC-77: include answer correctness and explanations only after the attempt is finished.
     private function buildFinishedData(
         TestAttempt $attempt,
         ?array $newBadge = null,
@@ -430,14 +466,12 @@ class LearnerEvaluationController extends Controller
                 'learner_answers' => $selected,
             ];
 
-            if ($attempt->type === 'post') {
-                $result += [
-                    'correct_keys' => $question->answer_keys,
-                    'is_correct' => $credit >= 1.0,
-                    'credit' => round($credit, 4),
-                    'explanation' => $question->explanation,
-                ];
-            }
+            $result += [
+                'correct_keys' => $question->answer_keys,
+                'is_correct' => $credit >= 1.0,
+                'credit' => round($credit, 4),
+                'explanation' => $question->explanation,
+            ];
 
             return $result;
         })->all();

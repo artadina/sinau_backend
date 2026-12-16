@@ -15,7 +15,7 @@ class LearnerHistoryService
         private readonly LearnerModuleProgressService $moduleProgress,
     ) {}
 
-    // FR-L26, FR-L27, FR-L37, AC-17, AC-30, AC-65: aggregate the authenticated Learner's published-module state.
+    // FR-L26, FR-L27, FR-L37, FR-L40, AC-17, AC-30, AC-65, AC-74: aggregate the Learner's published-module state.
     public function progress(int $userId): array
     {
         $modules = Module::query()->published()->orderBy('id')->get(['id', 'title']);
@@ -69,6 +69,7 @@ class LearnerHistoryService
             return [
                 'module' => ['id' => $moduleId, 'title' => $module->title],
                 'status' => $progress['status'],
+                'locked' => $progress['locked'],
                 'last_activity_at' => $progress['last_activity_at'],
                 'progress_percent' => $progress['progress_percentage'],
                 'progress' => [
