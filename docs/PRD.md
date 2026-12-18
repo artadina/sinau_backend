@@ -156,8 +156,8 @@ Aplikasi kasir atau pencatatan transaksi, perekrutan staf pencatat, pendampingan
 | AB-01 | Learner mendaftar sendiri secara terbuka. Admin hanya dibuat oleh Superadmin. Akun Superadmin disiapkan tim. Role selalu ditetapkan di backend. | BR-L01, S01, Y01 |
 | AB-02 | Semua pengguna wajib login untuk mengakses fungsi selain registrasi, login, dan reset password. | BR-L01, Y02 |
 | AB-03 | Urutan belajar: pre-test, unit berurutan, lalu post-test yang terbuka setelah semua unit selesai. | BR-L11 |
-| AB-04 | Kuis unit terdiri atas 3–5 soal. Kuis bersifat latihan: tidak dihitung dalam skor pre atau post, tidak mengunci unit berikutnya, dan dapat diulang setelah kembali ke materi (rollback). | BR-L13, A05 |
-| AB-05 | Pre-test adalah pengukur awal, bukan penilaian, tanpa batas waktu per soal. Post-test dapat diulang dan setiap pengerjaan tercatat. | BR-L11 |
+| AB-04 | Kuis unit terdiri atas 3–5 soal. Kuis bersifat latihan, tidak dihitung dalam skor pre atau post, memiliki passing grade 50, dan dapat diulang setelah kembali ke materi (rollback). Nilai di bawah 50 mengunci unit berikutnya sampai kuis diulang dan lulus. | BR-L13, A05 |
+| AB-05 | Pre-test adalah pengukur awal, bukan penilaian dan tidak memiliki passing grade, tanpa batas waktu per soal. Post-test memiliki passing grade 50, dapat diulang, dan setiap pengerjaan tercatat. | BR-L11 |
 | AB-06 | Forum per modul terbuka setelah pre-test modul tersebut selesai dikerjakan. | BR-L14 |
 | AB-07 | Learner dapat membuat topik, membalas, dan melaporkan konten, tetapi tidak dapat menghapus konten apa pun. Admin dapat membalas dan menjadi satu-satunya yang dapat menghapus. Konten yang dilaporkan tetap tampil sampai Admin bertindak. | BR-L14, A09, A10 |
 | AB-08 | Learner hanya dapat melihat modul berstatus published yang berada dalam periode aktifnya; modul draft, menunggu review, disetujui-terjadwal, direvisi, ditakedown, atau kedaluwarsa tidak terlihat. | BR-A02 |
@@ -224,15 +224,15 @@ Prioritas: **Must** = wajib, **Should** = penting, **Could** = opsional bila kap
 | ID | Kebutuhan | Prioritas | Aturan / Ref. |
 |---|---|---|---|
 | FR-L17 | Pengguna dapat mengerjakan pre-test sebelum memulai unit, dengan layar pembuka berisi judul tes, jumlah soal, estimasi waktu, dan keterangan "Ini hanya untuk mengetahui pemahaman awalmu, bukan penilaian" | Must | AB-03, AB-05; BR-L11 |
-| FR-L18 | Pengguna dapat mengerjakan post-test setelah seluruh unit modul selesai; sebelum itu post-test terkunci | Must | AB-03; BR-L11 |
+| FR-L18 | Pengguna dapat mengerjakan post-test setelah seluruh unit modul selesai; sebelum itu post-test terkunci. Nilai post-test minimal 50; jika gagal, modul tidak selesai dan post-test harus diulang. | Must | AB-03, AB-05; BR-L11 |
 | FR-L19 | Soal ditampilkan satu per layar dari bank soal (pilihan ganda, checkbox, atau benar/salah) dengan indikator "Soal 3 dari 10", tombol Sebelumnya, Berikutnya, dan Selesai di soal terakhir, konfirmasi bila masih ada soal kosong, dan tanpa batas waktu per soal | Must | AB-05, AB-17; BR-L11 |
 | FR-L20 | Sistem menghitung dan menampilkan skor otomatis setelah tes selesai; jawaban checkbox memperoleh kredit parsial sesuai AB-17 | Must | AB-17; BR-L12 |
 | FR-L21 | Setelah pre-test atau post-test selesai, sistem menampilkan kalimat apresiasi netral, jawaban Learner, kunci jawaban, status benar atau salah, serta pembahasan singkat tiap soal, dengan tombol Lihat riwayat dan Kembali ke modul | Must | BR-L12; AC-28, AC-77 |
 | FR-L22 | Progres pengerjaan tes tersimpan otomatis sehingga dapat dilanjutkan jika terhenti | Must | BR-L11, Y03 |
 | FR-L23 | Pengguna dapat mengulang post-test; setiap pengerjaan tercatat | Must | AB-05; BR-L11 |
 | FR-L28 | Setiap unit memiliki kuis atau studi kasus berisi 3–5 soal berformat pilihan ganda, checkbox, atau benar/salah yang dikerjakan setelah materi unit | Must | AB-04, AB-17; BR-L13 |
-| FR-L29 | Setelah kuis unit selesai, sistem menampilkan hasil dan pembahasan singkat; pengguna dapat kembali (rollback) ke materi unit dan mengulang kuis kapan saja | Must | AB-04; BR-L13 |
-| FR-L30 | Hasil kuis unit tersimpan sebagai bagian progres unit, tidak dihitung dalam skor pre-test maupun post-test, dan tidak mengunci unit berikutnya (lihat catatan data 7.4 nomor 5) | Must | AB-04; BR-L13 |
+| FR-L29 | Setelah kuis unit selesai, sistem menampilkan hasil, pembahasan singkat, dan status lulus/gagal pada passing grade 50; pengguna dapat kembali (rollback) ke materi unit dan mengulang kuis kapan saja | Must | AB-04; BR-L13 |
+| FR-L30 | Hasil kuis unit tersimpan sebagai bagian progres unit, tidak dihitung dalam skor pre-test maupun post-test. Unit berikutnya hanya terbuka setelah kuis unit mencapai nilai minimal 50 (lihat catatan data 7.4 nomor 5) | Must | AB-04; BR-L13 |
 
 ### 5.4 Riwayat dan Progres
 
@@ -580,7 +580,7 @@ Kasus berikut harus ditangani sistem dan diuji saat uji pengguna. Kasus bertanda
 | EC-04 | Learner membuka post-test sebelum semua unit selesai | Terkunci dengan petunjuk unit yang tersisa | FR-L18, AC-27 |
 | EC-05 | Aplikasi tertutup di tengah tes | Progres tersimpan dan tes dilanjutkan | FR-L22, AC-21 |
 | EC-06 | Menekan Selesai saat ada soal kosong | Muncul konfirmasi sebelum dikirim | FR-L19, AC-22 |
-| EC-07 | Hasil kuis unit kurang memuaskan | Ditawarkan kembali ke materi (rollback); unit berikutnya tidak terkunci | FR-L29, AC-26 |
+| EC-07 | Hasil kuis unit di bawah passing grade 50 | Ditawarkan kembali ke materi (rollback); unit berikutnya tetap terkunci sampai kuis diulang dan nilai minimal 50 tercapai | FR-L29, AC-26 |
 | EC-08 | Admin mengajukan modul dengan unit yang memiliki kurang dari 3 atau lebih dari 5 soal kuis | Pengajuan ditolak dengan pesan jumlah soal harus 3 sampai 5 | FR-A11, AC-24 |
 | EC-09 | Learner membuka forum sebelum pre-test selesai | Terkunci dengan petunjuk mengerjakan pre-test | FR-L31, AC-32 |
 | EC-10 | Learner mencoba menghapus konten forum | Tidak tersedia; permintaan hapus ditolak | FR-L35, AC-35 |
@@ -662,8 +662,8 @@ Kasus berikut harus ditangani sistem dan diuji saat uji pengguna. Kasus bertanda
 | AC-22 | Tekan Selesai saat masih ada soal kosong | Muncul konfirmasi sebelum jawaban dikirim | FR-L19 |
 | AC-23 | Admin mengatur bank soal pre dan post, jumlah soal diambil, dan opsi acak | Tes Learner mengambil jumlah soal sesuai pengaturan; urutan acak bila diaktifkan | FR-A05 |
 | AC-24 | Admin mengajukan modul dengan 4 soal kuis per unit; lalu dengan 2 atau 6 soal | Pengajuan dengan 4 soal lolos pemeriksaan jumlah; 2 atau 6 soal ditolak | FR-A11, L28 |
-| AC-25 | Learner menyelesaikan kuis unit | Hasil dan pembahasan tampil; skor tidak masuk pre atau post; unit berikutnya tetap terbuka | FR-L28 – L30 |
-| AC-26 | Hasil kuis kurang memuaskan, Learner memilih kembali ke materi | Materi unit terbuka dan kuis dapat diulang | FR-L29 |
+| AC-25 | Learner menyelesaikan kuis unit dengan nilai 50 atau lebih | Hasil dan pembahasan tampil; skor tidak masuk pre atau post; unit berikutnya terbuka | FR-L28 – L30 |
+| AC-26 | Hasil kuis unit di bawah 50, Learner memilih kembali ke materi | Materi unit terbuka, kuis dapat diulang, dan unit berikutnya tetap terkunci hingga nilai minimal 50 tercapai | FR-L29 |
 | AC-27 | Buka post-test sebelum semua unit selesai; lalu setelah semua unit selesai | Terkunci dengan petunjuk; terbuka setelah semua unit selesai | FR-L18 |
 | AC-28 | Selesaikan post-test | Skor benar otomatis, pembahasan, grafik pre vs post diperbarui, lencana modul terbit | FR-L20, L21, L25, L27 |
 | AC-29 | Ulangi post-test | Pengerjaan baru tercatat dan riwayat memuat semua pengerjaan | FR-L23, L24 |

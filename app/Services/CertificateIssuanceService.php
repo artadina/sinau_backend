@@ -16,7 +16,9 @@ class CertificateIssuanceService
     // FR-L36, AC-63, AC-64: issue certificates only after all active units and a post-test are complete.
     public function issueForCompletedPostAttempt(TestAttempt $attempt): ?array
     {
-        if ($attempt->type !== 'post' || $attempt->completed_at === null) {
+        if ($attempt->type !== 'post'
+            || $attempt->completed_at === null
+            || (float) $attempt->score < (float) config('content.passing_grade')) {
             return null;
         }
 
@@ -97,7 +99,9 @@ class CertificateIssuanceService
     // FR-L36, AC-63: retries of the original post-test retain the original certificate response.
     public function certificatesForOriginalPostAttempt(TestAttempt $attempt): ?array
     {
-        if ($attempt->type !== 'post' || $attempt->completed_at === null) {
+        if ($attempt->type !== 'post'
+            || $attempt->completed_at === null
+            || (float) $attempt->score < (float) config('content.passing_grade')) {
             return null;
         }
 
@@ -106,6 +110,7 @@ class CertificateIssuanceService
             ->where('module_id', $attempt->module_id)
             ->where('type', 'post')
             ->whereNotNull('completed_at')
+            ->where('score', '>=', (float) config('content.passing_grade'))
             ->orderBy('completed_at')
             ->orderBy('id')
             ->value('id');

@@ -223,7 +223,7 @@ erDiagram
 
 - Pre-test hanya memiliki satu pengerjaan selesai per Learner per modul (`test_attempts.completed_at` terisi); memulai setelah selesai ditolak. Pengerjaan pre-test yang belum selesai boleh dilanjutkan dan tidak membuat baris ganda.
 - Post-test boleh selesai berulang kali. Setiap pengerjaan selesai atau sedang berjalan memakai baris `test_attempts` baru; satu pengerjaan berjalan per tipe dan modul dipertahankan untuk memulai ulang yang idempoten.
-- Kuis unit adalah latihan. Setiap submit menyimpan satu baris `unit_quiz_attempts`, dapat diulang, tidak mengubah `test_attempts`, tidak menghitung skor pre/post, tidak mengubah status selesai unit, dan tidak mengunci unit berikutnya.
+- Kuis unit adalah latihan dengan passing grade 50. Setiap submit menyimpan satu baris `unit_quiz_attempts`, dapat diulang, tidak mengubah `test_attempts`, dan tidak menghitung skor pre/post. Unit berikutnya terkunci sampai attempt kuis unit terbaru mencapai nilai minimal 50; menyelesaikan unit tetap mensyaratkan kuis lulus.
 - Soal kosong dihitung salah. Skor server adalah jumlah nilai jawaban dibagi jumlah soal diberikan dikali 100, dibulatkan 2 desimal.
 - Untuk checkbox, nilai satu soal adalah jumlah kunci benar yang dipilih dibagi seluruh kunci benar, sedangkan pilihan salah tidak menambah nilai.
 - Kumpulan soal setiap pengerjaan tes dikunci melalui `test_attempt_answers` saat attempt dibuat. Urutan dipertahankan pada autosave dan hasil lanjut; pilihan acak ditentukan sekali saat attempt dibuat.

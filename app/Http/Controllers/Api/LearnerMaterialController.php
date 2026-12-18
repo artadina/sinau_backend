@@ -12,6 +12,7 @@ use App\Http\Resources\Api\LearnerUnitProgressResource;
 use App\Http\Resources\Api\LearnerUnitResource;
 use App\Models\Module;
 use App\Models\Unit;
+use App\Models\UnitQuizAttempt;
 use App\Services\LearnerModulePopularityService;
 use App\Services\LearnerModuleProgressService;
 use App\Services\MaterialHtmlSanitizer;
@@ -205,6 +206,21 @@ class LearnerMaterialController extends Controller
         $userId = (int) $request->user()->id;
         $this->ensureUnitAccessible($unit, $userId);
 
+        $latestQuizAttempt = UnitQuizAttempt::query()
+            ->where('user_id', $userId)
+            ->where('unit_id', $unit->id)
+            ->orderByDesc('completed_at')
+            ->orderByDesc('id')
+            ->first();
+        $passingGrade = (float) config('content.passing_grade');
+        if ($latestQuizAttempt === null || (float) $latestQuizAttempt->score < $passingGrade) {
+            $this->abortWithCode(
+                403,
+                'unit_quiz_not_passed',
+                'Selesaikan kuis unit dengan nilai minimal 50 sebelum melanjutkan unit berikutnya.',
+            );
+        }
+
         DB::transaction(function () use ($unit, $userId): void {
             $progress = DB::table('learner_unit_progress')
                 ->where('user_id', $userId)
@@ -310,6 +326,36 @@ class LearnerMaterialController extends Controller
                 'pretest_required',
                 'Selesaikan pre-test modul terlebih dahulu untuk membuka materi.',
             );
+        }
+
+        $previousUnit = Unit::query()
+            ->where('module_id', $unit->module_id)
+            ->where('is_active', true)
+            ->where('sequence_order', '<', $unit->sequence_order)
+            ->orderByDesc('sequence_order')
+            ->first();
+        if ($previousUnit !== null) {
+            $previousCompleted = DB::table('learner_unit_progress')
+                ->where('user_id', $userId)
+                ->where('unit_id', $previousUnit->id)
+                ->where('is_completed', true)
+                ->exists();
+            $previousPassed = UnitQuizAttempt::query()
+                ->where('user_id', $userId)
+                ->where('unit_id', $previousUnit->id)
+                ->orderByDesc('completed_at')
+                ->orderByDesc('id')
+                ->first();
+            $previousPassedGrade = $previousPassed !== null
+                && (float) $previousPassed->score >= (float) config('content.passing_grade');
+
+            if (! $previousCompleted || ! $previousPassedGrade) {
+                $this->abortWithCode(
+                    403,
+                    'previous_unit_quiz_not_passed',
+                    'Selesaikan kuis unit sebelumnya dengan nilai minimal 50 sebelum membuka unit ini.',
+                );
+            }
         }
     }
 

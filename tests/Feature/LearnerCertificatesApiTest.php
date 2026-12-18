@@ -6,6 +6,8 @@ use App\Enums\Role;
 use App\Models\Certificate;
 use App\Models\Module;
 use App\Models\TestAttempt;
+use App\Models\TestAttemptAnswer;
+use App\Models\TestQuestion;
 use App\Models\Unit;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -197,16 +199,41 @@ class LearnerCertificatesApiTest extends TestCase
             'is_completed' => true,
             'updated_at' => now(),
         ]);
+        DB::table('unit_quiz_attempts')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $unit->id,
+            'score' => 50,
+            'completed_at' => now(),
+        ]);
     }
 
     private function postAttempt(User $learner, Module $module, $completedAt = null): TestAttempt
     {
-        return TestAttempt::query()->create([
+        $question = TestQuestion::query()->create([
+            'module_id' => $module->id,
+            'type' => 'post',
+            'question_format' => 'multiple_choice',
+            'question_text' => 'Soal post-test sertifikat',
+            'options' => ['A' => 'Benar', 'B' => 'Salah'],
+            'correct_key' => 'A',
+            'correct_keys' => ['A'],
+            'explanation' => 'A adalah jawaban benar.',
+        ]);
+        $attempt = TestAttempt::query()->create([
             'user_id' => $learner->id,
             'module_id' => $module->id,
             'type' => 'post',
             'score' => 95,
             'completed_at' => $completedAt,
         ]);
+        TestAttemptAnswer::query()->create([
+            'attempt_id' => $attempt->id,
+            'question_id' => $question->id,
+            'selected_key' => 'A',
+            'selected_keys' => ['A'],
+            'is_correct' => true,
+        ]);
+
+        return $attempt;
     }
 }

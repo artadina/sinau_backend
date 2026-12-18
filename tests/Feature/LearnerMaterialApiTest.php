@@ -37,6 +37,12 @@ class LearnerMaterialApiTest extends TestCase
             'is_completed' => true,
             'updated_at' => now(),
         ]);
+        DB::table('unit_quiz_attempts')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $first->id,
+            'score' => 50,
+            'completed_at' => now(),
+        ]);
 
         $this->withToken($this->token($learner))->getJson('/api/modules')
             ->assertOk()
@@ -108,6 +114,12 @@ class LearnerMaterialApiTest extends TestCase
             'last_video_pos' => 300,
             'is_completed' => true,
             'updated_at' => now()->subDays(2),
+        ]);
+        DB::table('unit_quiz_attempts')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $completedUnit->id,
+            'score' => 50,
+            'completed_at' => now(),
         ]);
         $this->completePreTest($learner, $completed, 'post');
 
@@ -294,6 +306,12 @@ class LearnerMaterialApiTest extends TestCase
                 'updated_at' => now(),
             ],
         ]);
+        DB::table('unit_quiz_attempts')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $completed->id,
+            'score' => 50,
+            'completed_at' => now(),
+        ]);
         $this->completePreTest($learner, $module, 'post');
 
         $this->withToken($this->token($learner))->getJson("/api/modules/{$module->id}")
@@ -321,6 +339,20 @@ class LearnerMaterialApiTest extends TestCase
             'last_video_pos' => 0,
             'is_completed' => true,
             'updated_at' => now(),
+        ]);
+        DB::table('unit_quiz_attempts')->insert([
+            [
+                'user_id' => $learner->id,
+                'unit_id' => $inProgress->id,
+                'score' => 50,
+                'completed_at' => now(),
+            ],
+            [
+                'user_id' => $learner->id,
+                'unit_id' => $notStarted->id,
+                'score' => 50,
+                'completed_at' => now(),
+            ],
         ]);
         $this->withToken($this->token($learner))->getJson("/api/modules/{$module->id}")
             ->assertOk()
@@ -453,6 +485,51 @@ class LearnerMaterialApiTest extends TestCase
             ->assertJsonPath('code', 'module_locked');
     }
 
+    // FR-L13, FR-L29, FR-L30, AC-17, AC-25, AC-26: unit completion requires the latest quiz attempt to pass.
+    public function test_unit_completion_and_next_unit_require_passing_quiz(): void
+    {
+        $learner = $this->learner();
+        $module = $this->module();
+        $first = $this->unit($module, 1, duration: 300);
+        $second = $this->unit($module, 2, duration: 300);
+        $this->completePreTest($learner, $module);
+        $token = $this->token($learner);
+
+        $this->withToken($token)->postJson("/api/units/{$first->id}/complete")
+            ->assertForbidden()
+            ->assertJsonPath('code', 'unit_quiz_not_passed');
+        $this->assertDatabaseMissing('learner_unit_progress', [
+            'user_id' => $learner->id,
+            'unit_id' => $first->id,
+        ]);
+
+        DB::table('unit_quiz_attempts')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $first->id,
+            'score' => 49,
+            'completed_at' => now(),
+        ]);
+        $this->withToken($token)->postJson("/api/units/{$first->id}/complete")
+            ->assertForbidden()
+            ->assertJsonPath('code', 'unit_quiz_not_passed');
+        $this->withToken($token)->getJson("/api/units/{$second->id}")
+            ->assertForbidden()
+            ->assertJsonPath('code', 'previous_unit_quiz_not_passed');
+
+        DB::table('unit_quiz_attempts')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $first->id,
+            'score' => 50,
+            'completed_at' => now(),
+        ]);
+        $this->withToken($token)->postJson("/api/units/{$first->id}/complete")
+            ->assertOk()
+            ->assertJsonPath('data.is_completed', true)
+            ->assertJsonPath('data.next_unit.id', $second->id);
+        $this->withToken($token)->getJson("/api/units/{$second->id}")
+            ->assertOk();
+    }
+
     // FR-L13, FR-L14, AC-17, AC-18: completion is idempotent and home resumes the latest unit.
     public function test_completion_updates_progress_home_and_allows_reopening_completed_unit(): void
     {
@@ -462,6 +539,20 @@ class LearnerMaterialApiTest extends TestCase
         $second = $this->unit($module, 2, duration: 300);
         $this->completePreTest($learner, $module);
         $token = $this->token($learner);
+        DB::table('unit_quiz_attempts')->insert([
+            [
+                'user_id' => $learner->id,
+                'unit_id' => $first->id,
+                'score' => 50,
+                'completed_at' => now(),
+            ],
+            [
+                'user_id' => $learner->id,
+                'unit_id' => $second->id,
+                'score' => 50,
+                'completed_at' => now(),
+            ],
+        ]);
 
         $this->withToken($token)->postJson("/api/units/{$first->id}/complete")
             ->assertOk()
@@ -516,13 +607,13 @@ class LearnerMaterialApiTest extends TestCase
 
         $this->withToken($token)->getJson('/api/modules')
             ->assertOk()
-            ->assertJsonPath('data.0.progress_percentage', 50)
-            ->assertJsonPath('data.0.progress.position_label', 'Unit 2 dari 2');
+            ->assertJsonPath('data.0.progress_percentage', 25)
+            ->assertJsonPath('data.0.progress.position_label', 'Unit 1 dari 2');
 
         DB::table('unit_quiz_attempts')->insert([
             'user_id' => $learner->id,
             'unit_id' => $first->id,
-            'score' => 20,
+            'score' => 50,
             'completed_at' => now(),
         ]);
         $this->withToken($token)->getJson("/api/modules/{$module->id}")
@@ -536,6 +627,12 @@ class LearnerMaterialApiTest extends TestCase
             'last_video_pos' => 300,
             'is_completed' => true,
             'updated_at' => now(),
+        ]);
+        DB::table('unit_quiz_attempts')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $second->id,
+            'score' => 50,
+            'completed_at' => now(),
         ]);
         $this->withToken($token)->getJson("/api/modules/{$module->id}")
             ->assertOk()

@@ -36,6 +36,12 @@ class LearnerHistoryApiTest extends TestCase
         $this->recordProgress($learner, $firstUnit, true);
         $this->recordProgress($learner, $secondUnit, false);
         $this->recordProgress($learner, $inactiveUnit, true);
+        DB::table('unit_quiz_attempts')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $firstUnit->id,
+            'score' => 50,
+            'completed_at' => now(),
+        ]);
 
         $response = $this->withToken($this->token($learner))->getJson('/api/progress')->assertOk();
         $row = $response->json('data.0');
@@ -172,12 +178,24 @@ class LearnerHistoryApiTest extends TestCase
         $runningPostModule = $this->module();
         $runningPostUnit = $this->unit($runningPostModule, 1);
         $this->recordProgress($learner, $runningPostUnit, true);
+        DB::table('unit_quiz_attempts')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $runningPostUnit->id,
+            'score' => 50,
+            'completed_at' => now(),
+        ]);
         $this->attempt($learner, $runningPostModule, 'pre', 65, now());
         $this->attempt($learner, $runningPostModule, 'post', 0, null);
 
         $readyModule = $this->module();
         $readyUnit = $this->unit($readyModule, 1);
         $this->recordProgress($learner, $readyUnit, true);
+        DB::table('unit_quiz_attempts')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $readyUnit->id,
+            'score' => 50,
+            'completed_at' => now(),
+        ]);
 
         $rows = $this->withToken($this->token($learner))->getJson('/api/progress')
             ->assertOk()
@@ -208,6 +226,12 @@ class LearnerHistoryApiTest extends TestCase
 
         $this->recordProgress($learner, $olderUnit, false, now()->subDay());
         $this->recordProgress($learner, $completedUnit, true, now()->subDays(2));
+        DB::table('unit_quiz_attempts')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $completedUnit->id,
+            'score' => 50,
+            'completed_at' => now(),
+        ]);
         $this->attempt($learner, $completed, 'post', 80, now()->subDays(2));
         $this->recordProgress($learner, $draftUnit, true);
         $this->attempt($learner, $draft, 'post', 100, now());

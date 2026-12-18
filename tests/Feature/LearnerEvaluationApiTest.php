@@ -52,7 +52,7 @@ class LearnerEvaluationApiTest extends TestCase
         $otherModule = $this->module();
         $this->unit($otherModule);
         $this->test_questions($activeModule, 'pre', 2);
-        $this->test_questions($activeModule, 'post', 2);
+        $postQuestions = $this->test_questions($activeModule, 'post', 2);
         $this->test_questions($otherModule, 'pre', 2);
         $token = $this->token($learner);
 
@@ -81,12 +81,27 @@ class LearnerEvaluationApiTest extends TestCase
             'is_completed' => true,
             'updated_at' => now(),
         ]);
+        DB::table('unit_quiz_attempts')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $activeUnit->id,
+            'score' => 50,
+            'completed_at' => now(),
+        ]);
         $post = $this->withToken($token)
             ->postJson("/api/modules/{$activeModule->id}/tests/post/start")
             ->assertCreated();
 
+        $postAttemptId = $post->json('data.attempt_id');
         $this->withToken($token)
-            ->postJson("/api/test-attempts/{$post->json('data.attempt_id')}/finish")
+            ->putJson("/api/test-attempts/{$postAttemptId}/answers", [
+                'answers' => $postQuestions->map(fn (TestQuestion $question): array => [
+                    'question_id' => $question->id,
+                    'selected_keys' => ['A'],
+                ])->all(),
+            ])
+            ->assertOk();
+        $this->withToken($token)
+            ->postJson("/api/test-attempts/{$postAttemptId}/finish")
             ->assertOk();
 
         $this->withToken($token)
@@ -273,7 +288,7 @@ class LearnerEvaluationApiTest extends TestCase
         $learner = $this->learner();
         $module = $this->module(postCount: 2);
         $unit = $this->unit($module);
-        $this->test_questions($module, 'post', 3);
+        $postQuestions = $this->test_questions($module, 'post', 3);
         $this->completePretest($learner, $module);
 
         $this->withToken($this->token($learner))
@@ -290,6 +305,12 @@ class LearnerEvaluationApiTest extends TestCase
             'user_id' => $learner->id, 'unit_id' => $unit->id,
             'last_video_pos' => 300, 'is_completed' => true, 'updated_at' => now(),
         ]);
+        DB::table('unit_quiz_attempts')->insert([
+            'user_id' => $learner->id,
+            'unit_id' => $unit->id,
+            'score' => 50,
+            'completed_at' => now(),
+        ]);
         $first = $this->withToken($this->token($learner))
             ->postJson("/api/modules/{$module->id}/tests/post/start")
             ->assertCreated();
@@ -298,6 +319,15 @@ class LearnerEvaluationApiTest extends TestCase
             'module_id' => $module->id,
         ]);
         $firstId = $first->json('data.attempt_id');
+        $firstQuestionIds = collect($first->json('data.questions'))->pluck('id')->all();
+        $this->withToken($this->token($learner))
+            ->putJson("/api/test-attempts/{$firstId}/answers", [
+                'answers' => collect($firstQuestionIds)->map(fn (int $questionId): array => [
+                    'question_id' => $questionId,
+                    'selected_keys' => ['A'],
+                ])->all(),
+            ])
+            ->assertOk();
         $firstFinish = $this->withToken($this->token($learner))
             ->postJson("/api/test-attempts/{$firstId}/finish")->assertOk();
         $this->assertNotEmpty($firstFinish->json('data.results.0.correct_keys'));
@@ -362,11 +392,19 @@ class LearnerEvaluationApiTest extends TestCase
             ->postJson("/api/units/{$unit->id}/quiz/submit", $payload)
             ->assertOk();
         $this->assertEquals(0.0, $first->json('data.score'));
+        $this->assertEquals(50, $first->json('data.passing_grade'));
+        $this->assertFalse($first->json('data.passed'));
         $first->assertJsonPath('data.return_to_material', true);
 
-        $this->withToken($this->token($learner))
-            ->postJson("/api/units/{$unit->id}/quiz/submit", $payload)
+        $passPayload = ['answers' => $questions->map(fn (UnitQuiz $q): array => [
+            'question_id' => $q->id,
+            'selected_keys' => ['A'],
+        ])->all()];
+        $pass = $this->withToken($this->token($learner))
+            ->postJson("/api/units/{$unit->id}/quiz/submit", $passPayload)
             ->assertOk();
+        $this->assertEquals(100.0, $pass->json('data.score'));
+        $pass->assertJsonPath('data.passed', true);
         $this->assertDatabaseCount('unit_quiz_attempts', 2);
         $this->assertFalse(DB::table('learner_unit_progress')
             ->where('user_id', $learner->id)->where('unit_id', $unit->id)->exists());

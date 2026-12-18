@@ -284,7 +284,10 @@ class LearnerEvaluationController extends Controller
                 'last_activity_at' => $completedAt,
             ]);
 
-            $newBadge = $this->awardPostTestBadgeIfEligible($lockedAttempt);
+            $newBadge = $lockedAttempt->type === 'post'
+                && (float) $lockedAttempt->score >= (float) config('content.passing_grade')
+                    ? $this->awardPostTestBadgeIfEligible($lockedAttempt)
+                    : null;
             $newCertificates = $certificates->issueForCompletedPostAttempt($lockedAttempt);
 
             return $this->buildFinishedData($lockedAttempt, $newBadge, $newCertificates);
@@ -388,7 +391,8 @@ class LearnerEvaluationController extends Controller
             'score' => number_format($score, 2, '.', ''),
             'completed_at' => now(),
         ]);
-        $satisfactory = $score >= 70;
+        $passingGrade = (float) config('content.passing_grade');
+        $satisfactory = $score >= $passingGrade;
 
         return response()->json(['message' => 'Kuis unit selesai.', 'data' => [
             'attempt_id' => $attempt->id,
@@ -396,6 +400,8 @@ class LearnerEvaluationController extends Controller
             'score' => round((float) $attempt->score, 2),
             'results' => $results,
             'satisfactory' => $satisfactory,
+            'passed' => $satisfactory,
+            'passing_grade' => $passingGrade,
             'return_to_material' => ! $satisfactory,
             'hint' => $satisfactory
                 ? 'Anda dapat mengulang kuis atau melanjutkan ke unit berikutnya.'
@@ -476,7 +482,11 @@ class LearnerEvaluationController extends Controller
             return $result;
         })->all();
 
-        return [
+        $passingGrade = (float) config('content.passing_grade');
+        $passed = $attempt->type === 'post'
+            && (float) $attempt->score >= $passingGrade;
+
+        $data = [
             'attempt_id' => $attempt->id,
             'type' => $attempt->type,
             'status' => 'selesai',
@@ -486,12 +496,26 @@ class LearnerEvaluationController extends Controller
             'badge' => $newBadge,
             'certificates' => $certificates,
         ];
+
+        if ($attempt->type === 'post') {
+            $data['passing_grade'] = $passingGrade;
+            $data['passed'] = $passed;
+            $data['can_retry'] = ! $passed;
+            $data['hint'] = $passed
+                ? 'Post-test lulus. Anda dapat melanjutkan ke modul berikutnya.'
+                : 'Nilai post-test belum mencapai passing grade. Pelajari kembali materi, lalu ulangi post-test.';
+        }
+
+        return $data;
     }
 
     // FR-L27, AC-28: award once only after the post-test and every active unit are complete.
     private function awardPostTestBadgeIfEligible(TestAttempt $attempt): ?array
     {
         if ($attempt->type !== 'post') {
+            return null;
+        }
+        if ((float) $attempt->score < (float) config('content.passing_grade')) {
             return null;
         }
 
@@ -542,6 +566,7 @@ class LearnerEvaluationController extends Controller
             ->where('module_id', $attempt->module_id)
             ->where('type', 'post')
             ->whereNotNull('completed_at')
+            ->where('score', '>=', (float) config('content.passing_grade'))
             ->orderBy('completed_at')
             ->orderBy('id')
             ->value('id');
@@ -596,9 +621,25 @@ class LearnerEvaluationController extends Controller
         if ($activeIds->isEmpty()) {
             return 0;
         }
-        $completed = DB::table('learner_unit_progress')
-            ->where('user_id', $userId)->where('is_completed', true)
-            ->whereIn('unit_id', $activeIds)->count();
+        $completed = 0;
+        foreach ($activeIds as $unitId) {
+            $progressCompleted = DB::table('learner_unit_progress')
+                ->where('user_id', $userId)
+                ->where('unit_id', $unitId)
+                ->where('is_completed', true)
+                ->exists();
+            $latestQuiz = UnitQuizAttempt::query()
+                ->where('user_id', $userId)
+                ->where('unit_id', $unitId)
+                ->orderByDesc('completed_at')
+                ->orderByDesc('id')
+                ->first();
+            if ($progressCompleted
+                && $latestQuiz !== null
+                && (float) $latestQuiz->score >= (float) config('content.passing_grade')) {
+                $completed++;
+            }
+        }
 
         return max(0, $activeIds->count() - $completed);
     }

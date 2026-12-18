@@ -65,6 +65,8 @@ class LearnerHistoryService
             $preAttempt = $preAttempts->get($moduleId);
             $postAttempt = $postAttempts->get($moduleId);
             $badge = $badges->get($moduleId);
+            $postPassed = $postAttempt !== null
+                && (float) $postAttempt->score >= (float) config('content.passing_grade');
 
             return [
                 'module' => ['id' => $moduleId, 'title' => $module->title],
@@ -90,11 +92,11 @@ class LearnerHistoryService
                 'post_test' => [
                     'status' => $unitsRemaining > 0
                         ? 'locked'
-                        : ($postAttempt !== null
+                        : ($postPassed
                             ? 'completed'
                             : ($unfinishedForModule->contains(fn (TestAttempt $attempt): bool => $attempt->type === 'post')
                                 ? 'in_progress'
-                                : 'not_started')),
+                                : ($postAttempt !== null ? 'in_progress' : 'not_started'))),
                     'units_remaining' => $unitsRemaining > 0 ? $unitsRemaining : 0,
                 ],
                 'pre_score' => $preAttempt === null ? null : round((float) $preAttempt->score, 2),

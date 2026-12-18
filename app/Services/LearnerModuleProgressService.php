@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\UnitQuizAttempt;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -52,13 +53,42 @@ class LearnerModuleProgressService
         foreach ($modules as $module) {
             $moduleId = (int) $module->id;
             $units = $unitsByModule->get($moduleId, collect());
+            $latestQuizAttempts = collect();
+            if ($units->isNotEmpty()) {
+                $latestQuizAttempts = UnitQuizAttempt::query()
+                    ->whereIn('unit_id', $units->pluck('id'))
+                    ->where('user_id', $userId)
+                    ->orderByDesc('completed_at')
+                    ->orderByDesc('id')
+                    ->get(['unit_id', 'score'])
+                    ->groupBy('unit_id')
+                    ->map(fn ($attempts) => $attempts->first());
+            }
+            $units->each(function (object $unit) use ($latestQuizAttempts): void {
+                $attempt = $latestQuizAttempts->get($unit->id);
+                $unit->is_completed = (bool) $unit->is_completed
+                    && $attempt !== null
+                    && (float) $attempt->score >= (float) config('content.passing_grade');
+            });
             $attempts = $attemptsByModule->get($moduleId, collect())->keyBy('type');
             $pre = $attempts->get('pre');
             $post = $attempts->get('post');
             $unitsTotal = $units->count();
             $unitsCompleted = $units->where('is_completed', true)->count();
             $preCompleted = (int) ($pre->completed_count ?? 0) > 0;
-            $postCompleted = (int) ($post->completed_count ?? 0) > 0;
+            $latestPost = DB::table('test_attempts')
+                ->where('user_id', $userId)
+                ->where('module_id', $moduleId)
+                ->where('type', 'post')
+                ->whereNotNull('completed_at')
+                ->orderByDesc('completed_at')
+                ->orderByDesc('id')
+                ->first(['score']);
+            $postCompleted = $latestPost !== null
+                && (float) $latestPost->score >= (float) config('content.passing_grade');
+            $postStatus = $postCompleted
+                ? 'selesai'
+                : ((int) ($post->attempt_count ?? 0) > 0 ? 'sedang' : 'belum');
             $postUnlocked = $unitsTotal > 0 && $unitsCompleted === $unitsTotal;
             $moduleCompleted = $postCompleted && $unitsTotal > 0 && $unitsCompleted === $unitsTotal;
             $hasPreAttempt = (int) ($pre->attempt_count ?? 0) > 0;
@@ -102,7 +132,7 @@ class LearnerModuleProgressService
             $steps[] = [
                 'type' => 'post_test',
                 'label' => 'Post-test',
-                'status' => $this->testStepStatus($post),
+                'status' => $postStatus,
                 'locked' => ! $postUnlocked,
             ];
 
@@ -118,7 +148,7 @@ class LearnerModuleProgressService
                 'units_total' => $unitsTotal,
                 'pre_test_status' => $this->testStepStatus($pre),
                 'post_test_status' => $postUnlocked
-                    ? $this->testStepStatus($post)
+                    ? $postStatus
                     : 'terkunci',
                 'post_test_units_remaining' => max(0, $unitsTotal - $unitsCompleted),
                 'steps' => $steps,

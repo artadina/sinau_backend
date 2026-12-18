@@ -381,8 +381,8 @@ Timeline mengacu pada proposal dan notulen rapat (identifikasi kebutuhan di Okto
 
 | No | Poin | Asumsi Sementara dalam BRD |
 |---|---|---|
-| 1 | Makna "rollback" pada kuis unit | Pengguna dapat kembali ke materi unit saat hasil kuis kurang baik, lalu mengulang kuis; kuis tidak mengunci akses ke unit berikutnya secara otomatis |
-| 2 | Syarat unit dianggap selesai | Unit selesai setelah materi dipelajari dan kuis unit dikerjakan, tanpa nilai minimum kelulusan |
+| 1 | Makna "rollback" pada kuis unit | Pengguna dapat kembali ke materi unit saat hasil kuis di bawah passing grade 50, lalu mengulang kuis; kuis lulus membukakan unit berikutnya |
+| 2 | Syarat unit dianggap selesai | Unit selesai setelah materi dipelajari dan kuis unit dikerjakan dengan nilai minimal 50 |
 <<<<<<< Updated upstream
 | 3 | Bentuk soal kuis unit dan studi kasus | Pilihan ganda, dengan studi kasus berupa soal berbasis skenario |
 | 4 | Pengelolaan konten dan peran Superadmin | Sudah diputuskan: Admin hanya mengelola modul miliknya; Superadmin melihat modul secara baca-saja dan memutuskan review, revisi, takedown, serta perpanjangan, tetapi tidak mengubah isi atau melihat skor |

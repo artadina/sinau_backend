@@ -725,7 +725,7 @@ Unit yang tidak ditemukan menghasilkan `404`. Error `422` dengan `code: "video_u
 }
 ```
 
-`next_unit` adalah unit aktif berikutnya menurut `sequence_order`, atau `null` bila tidak ada. Persentase memakai urutan langkah pre-test + unit aktif + post-test seperti `GET /api/modules`; kuis unit/rollback tidak mengurangi atau menambah langkah selesai. Error: `401`; `403` untuk role, consent, modul/unit tidak tersedia, atau `pretest_required`; `404` unit tidak ditemukan; `429`.
+`next_unit` adalah unit aktif berikutnya menurut `sequence_order`, atau `null` bila tidak ada. Unit hanya dapat ditandai selesai setelah attempt kuis unit terbaru mencapai passing grade 50; tanpa kuis atau dengan skor di bawah 50, respons `403 unit_quiz_not_passed` dan unit berikutnya tetap terkunci. Persentase memakai urutan langkah pre-test + unit aktif + post-test seperti `GET /api/modules`; kuis unit/rollback tidak mengurangi atau menambah langkah selesai. Error: `401`; `403` untuk role, consent, modul/unit tidak tersedia, pre-test belum selesai, atau kuis belum lulus; `404` unit tidak ditemukan; `429`.
 
 ### GET /api/home
 
@@ -1135,7 +1135,7 @@ Unit harus aktif dan modulnya published; pre-test modul harus sudah selesai sepe
 }
 ```
 
-Semua soal kuis harus dikirim. Format dan validasi sama dengan autosave tes; jawaban yang kosong dapat dikirim sebagai array kosong. Untuk kuis yang kurang memuaskan, respons tetap menyimpan attempt dan menawarkan rollback.
+Semua soal kuis harus dikirim. Format dan validasi sama dengan autosave tes; jawaban yang kosong dapat dikirim sebagai array kosong. Untuk kuis yang kurang memuaskan (skor di bawah passing grade 50), respons tetap menyimpan attempt dan menawarkan rollback. Nilai 50 atau lebih dinyatakan lulus; unit berikutnya baru dapat dibuka setelah attempt kuis terbaru unit saat ini mencapai minimal 50.
 
 **Respons sukses `200 OK`**
 
@@ -1158,6 +1158,8 @@ Semua soal kuis harus dikirim. Format dan validasi sama dengan autosave tes; jaw
       }
     ],
     "satisfactory": false,
+    "passed": false,
+    "passing_grade": 50,
     "return_to_material": true,
     "hint": "Lihat kembali materi unit, lalu ulangi kuis kapan saja."
   }

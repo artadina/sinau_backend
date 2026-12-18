@@ -23,7 +23,18 @@ class LearnerModuleAccessService
                     ->whereColumn('finished_post.module_id', 'started.module_id')
                     ->where('finished_post.user_id', $userId)
                     ->where('finished_post.type', 'post')
-                    ->whereNotNull('finished_post.completed_at');
+                    ->whereNotNull('finished_post.completed_at')
+                    ->whereRaw('finished_post.score >= ?', [(float) config('content.passing_grade')])
+                    ->whereRaw('finished_post.id = (
+                        select latest_post.id
+                        from test_attempts as latest_post
+                        where latest_post.user_id = finished_post.user_id
+                          and latest_post.module_id = finished_post.module_id
+                          and latest_post.type = "post"
+                          and latest_post.completed_at is not null
+                        order by latest_post.completed_at desc, latest_post.id desc
+                        limit 1
+                    )');
             })
             ->orderBy('started.id')
             ->value('started.module_id');
